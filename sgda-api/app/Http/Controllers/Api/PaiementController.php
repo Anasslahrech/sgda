@@ -1,4 +1,5 @@
 <?php
+// app/Http/Controllers/Api/PaiementController.php
 
 namespace App\Http\Controllers\Api;
 
@@ -14,8 +15,8 @@ class PaiementController extends Controller
         $user  = $request->user();
         $query = Paiement::with('bonCommande', 'createur', 'approbateur');
 
-        // L'acheteur ne voit que ses propres paiements
-        if ($user->hasRole('acheteur')) {
+        // Le chef chantier ne voit que ses propres paiements
+        if ($user->hasRole('chef_chantier')) {
             $query->where('user_id', $user->id);
         }
 
@@ -95,7 +96,6 @@ class PaiementController extends Controller
         return response()->json(['message' => 'Paiement approuvé.', 'paiement' => $paiement]);
     }
 
-    // ✅ AJOUT : méthode manquante appelée dans api.php
     public function rejeterPaiement(Request $request, Paiement $paiement)
     {
         if ($paiement->statut !== 'en_attente') {

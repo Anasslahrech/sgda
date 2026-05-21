@@ -7,7 +7,6 @@ use App\Models\Facture;
 use App\Models\Cheque;
 use App\Models\Paiement;
 use App\Models\BonLivraison;
-use App\Models\DemandeAchat;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -20,12 +19,13 @@ class DashboardController extends Controller
 
         try {
             return match ($role) {
-                'admin'       => $this->adminStats(),
-                'acheteur'    => $this->acheteurStats($user),
-                'responsable' => $this->responsableStats(),
-                'magasinier'  => $this->magasinierStats(),
-                'comptable'   => $this->comptableStats(),
-                default       => response()->json(['message' => 'Rôle non reconnu'], 403),
+                'admin'         => $this->adminStats(),
+                'acheteur'      => $this->acheteurStats($user),
+                'responsable'   => $this->responsableStats(),
+                'magasinier'    => $this->magasinierStats(),
+                'comptable'     => $this->comptableStats(),
+                'chef_chantier' => $this->responsableStats(),
+                default         => response()->json(['message' => 'Rôle non reconnu'], 403),
             };
         } catch (\Exception $e) {
             \Log::error('Dashboard error: ' . $e->getMessage());
@@ -50,7 +50,6 @@ class DashboardController extends Controller
             'total_bons'          => $this->safeCount('bons_commande'),
             'total_factures'      => $this->safeCount('factures'),
             'total_users'         => $this->safeCount('users'),
-            // ✅ montant_ttc au lieu de montant_total
             'montant_total'       => DB::table('bons_commande')->sum('montant_ttc') ?? 0,
             'demandes_en_attente' => DB::table('demandes_achat')->where('statut', 'soumis')->count(),
             'factures_impayees'   => DB::table('factures')->where('statut', 'en_attente')->count(),
@@ -107,15 +106,69 @@ class DashboardController extends Controller
         ]);
     }
 
+    // ════════════════════════════════════════════════════════
+    // COMPTABLE STATS
+    // ════════════════════════════════════════════════════════
     public function comptableStats()
     {
-        return response()->json(['data' => [
-            'factures_total'      => DB::table('factures')->count(),
-            'factures_payees'     => DB::table('factures')->where('statut', 'payee')->count(),
-            'factures_impayees'   => DB::table('factures')->where('statut', 'en_attente')->count(),
-            'cheques_attente'     => DB::table('cheques')->where('statut', 'en_attente')->count(),
-            'montant_a_encaisser' => DB::table('cheques')->where('statut', 'en_attente')->sum('montant') ?? 0,
-            'paiements_valides'   => DB::table('paiements')->where('statut', 'approuve')->count(),
-        ]]);
+        // ── KPIs ─────────────────────────────────────────────
+        $factures_impayees  = DB::table('factures')->where('statut', 'en_attente')->count();
+        $cheques_attente    = DB::table('cheques')->where('statut', 'en_attente')->count();
+        $paiements_valides  = DB::table('paiements')->where('statut', 'approuve')->count();
+        $montant_en_attente = DB::table('cheques')->where('statut', 'en_attente')->sum('montant') ?? 0;
+
+        // ── Factures récentes en attente ──────────────────────
+        $recent_factures = DB::table('factures')
+            ->leftJoin('bons_commande', 'bons_commande.id', '=', 'factures.bon_commande_id')
+            ->select(
+                'factures.id',
+                'factures.numero_facture as reference',
+                'factures.montant_ttc as montant',
+                'factures.statut',
+                'factures.date_echeance as echeance',
+                DB::raw("COALESCE(bons_commande.fournisseur, 'Inconnu') as fournisseur")
+            )
+            ->where('factures.statut', 'en_attente')
+            ->orderByDesc('factures.created_at')
+            ->limit(8)
+            ->get();
+
+        // ── Modes de paiement ─────────────────────────────────
+        // ✅ Corrigé : utilise uniquement type_paiement (mode_paiement n'existe pas)
+        $modes_paiement = DB::table('paiements')
+            ->select(
+                DB::raw("COALESCE(type_paiement, 'autre') as mode"),
+                DB::raw('count(*) as total')
+            )
+            ->groupBy('mode')
+            ->get()
+            ->map(fn($r) => ['mode' => $r->mode, 'total' => $r->total]);
+
+        // ── Statuts paiements ─────────────────────────────────
+        $statuts_paiements = DB::table('paiements')
+            ->select('statut', DB::raw('count(*) as total'))
+            ->groupBy('statut')
+            ->get()
+            ->map(fn($r) => ['statut' => $r->statut, 'total' => $r->total]);
+
+        return response()->json([
+            'data' => [
+                // KPIs principaux
+                'factures_impayees'   => $factures_impayees,
+                'cheques_attente'     => $cheques_attente,
+                'paiements_valides'   => $paiements_valides,
+                'montant_en_attente'  => $montant_en_attente,
+
+                // Listes
+                'recent_factures'     => $recent_factures,
+                'modes_paiement'      => $modes_paiement,
+                'statuts_paiements'   => $statuts_paiements,
+
+                // Extras
+                'factures_total'      => DB::table('factures')->count(),
+                'factures_payees'     => DB::table('factures')->where('statut', 'payee')->count(),
+                'montant_a_encaisser' => $montant_en_attente,
+            ]
+        ]);
     }
 }

@@ -13,19 +13,28 @@ class BonLivraison extends Model
     protected $table = 'bons_livraison';
 
     protected $fillable = [
-        'bon_commande_id', 'reference', 'statut',
-        'date_livraison', 'date_reception', 'recu_par',
+        'bon_commande_id',
+        'reference',
+        'statut',
+        'client_nom',
+        'chantier',
+        'depart',
+        'transporteur',
+        'matricule',
+        'lignes',
+        'date_livraison',
+        'date_reception',
+        'recu_par',
         'observations',
+        'signature_chauffeur',
+        'signature_responsable',
     ];
 
     protected $casts = [
         'date_livraison' => 'date',
         'date_reception' => 'datetime',
+        'lignes'         => 'array',
     ];
-
-    const STATUT_BLOQUE   = 'bloque';
-    const STATUT_DEBLOQUE = 'debloque';
-    const STATUT_RECU     = 'recu';
 
     public function bonCommande()
     {
@@ -37,9 +46,15 @@ class BonLivraison extends Model
         return $this->belongsTo(User::class, 'recu_par');
     }
 
+    // ✅ AJOUTÉ
+    public function bonSortie()
+    {
+        return $this->hasOne(BonSortie::class, 'bon_livraison_id');
+    }
+
     public static function genererReference(): string
     {
         $count = self::count() + 1;
-        return 'BL-' . date('Y') . '-' . str_pad($count, 4, '0', STR_PAD_LEFT);
+        return 'BL' . date('y') . '-' . str_pad($count, 5, '0', STR_PAD_LEFT);
     }
 }

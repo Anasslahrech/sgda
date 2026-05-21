@@ -6,12 +6,12 @@ export default function AdminRoles() {
       perms: ['Gérer tous les utilisateurs', 'Assigner les rôles', 'Voir tous les tableaux de bord', 'Accéder à tous les modules'],
     },
     {
-      name: 'acheteur', label: 'Acheteur', color: 'blue',
-      desc: 'Gestion des achats',
-      perms: ["Créer des demandes d'achat", 'Soumettre des demandes', 'Créer des bons de commande', 'Ajouter des paiements'],
+      name: 'chef_chantier', label: 'Chef chantier', color: 'green',
+      desc: 'Création et suivi des demandes',
+      perms: ["Créer des demandes d'achat", 'Soumettre des demandes', 'Suivre l\'état des bons de commande', 'Recevoir les notifications'],
     },
     {
-      name: 'responsable', label: 'Responsable', color: 'green',
+      name: 'responsable', label: 'Responsable', color: 'blue',
       desc: 'Validation et approbation',
       perms: ['Valider/rejeter les demandes', 'Approuver les paiements', 'Débloquer les bons de livraison'],
     },
@@ -29,16 +29,16 @@ export default function AdminRoles() {
 
   const C = {
     purple: { bg: '#f5f3ff', border: '#ddd6fe', accent: '#7c3aed', light: '#ede9fe', text: '#6d28d9' },
-    blue:   { bg: '#eff6ff', border: '#bfdbfe', accent: '#2563eb', light: '#dbeafe', text: '#1d4ed8' },
     green:  { bg: '#f0fdf4', border: '#bbf7d0', accent: '#16a34a', light: '#dcfce7', text: '#15803d' },
+    blue:   { bg: '#eff6ff', border: '#bfdbfe', accent: '#2563eb', light: '#dbeafe', text: '#1d4ed8' },
     amber:  { bg: '#fffbeb', border: '#fde68a', accent: '#d97706', light: '#fef3c7', text: '#92400e' },
     red:    { bg: '#fef2f2', border: '#fecaca', accent: '#dc2626', light: '#fee2e2', text: '#b91c1c' },
   }
 
   const ICONS = {
     purple: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
-    blue:   'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
     green:  'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
+    blue:   'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
     amber:  'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
     red:    'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 11h.01M12 11h.01M15 11h.01M12 7v4m6 0a9 9 0 11-18 0 9 9 0 0118 0z',
   }

@@ -1,4 +1,5 @@
 <?php
+// app/Services/NotificationService.php
 
 namespace App\Services;
 
@@ -18,9 +19,9 @@ class NotificationService
         ?string $link   = null,
         array   $data   = []
     ): void {
+        // ✅ 'type' retiré — colonne inexistante dans sgda_notifications
         Notification::create([
             'user_id' => $userId,
-            'type'    => $type,
             'title'   => $title,
             'message' => $message,
             'icon'    => $icon,
@@ -30,9 +31,13 @@ class NotificationService
             'read'    => false,
         ]);
 
-        broadcast(new NotificationSent(
-            $userId, $type, $title, $message, $icon, $color, $link, $data
-        ))->toOthers();
+        try {
+            broadcast(new NotificationSent(
+                $userId, $type, $title, $message, $icon, $color, $link, $data
+            ))->toOthers();
+        } catch (\Throwable $e) {
+            // WebSocket optionnel — ne bloque pas l'API
+        }
     }
 
     public static function sendToRole(
@@ -50,104 +55,101 @@ class NotificationService
         }
     }
 
-    // ── Types de notifications SGDA ───────────────────────────
+    // ────────────────────────────────────────────────────────
+    // DEMANDES
+    // ────────────────────────────────────────────────────────
 
-    public static function demandeCreee(string $reference, float $montant): void
+    public static function demandeValidee(int $chefId, string $reference): void
     {
-        static::sendToRole('responsable',
-            'demande_creee',
-            'Nouvelle demande d\'achat',
-            "La demande {$reference} de " . number_format($montant, 2) . " MAD attend votre validation.",
-            '📋', 'blue',
-            '/responsable/validation'
-        );
+        static::send($chefId, 'demande_validee', 'Demande validée ✓',
+            "Votre demande {$reference} a été validée.",
+            '✅', 'green', '/chef-chantier/demandes');
     }
 
-    public static function demandeValidee(int $acheteurId, string $reference): void
+    public static function demandeRejetee(int $chefId, string $reference, string $motif): void
     {
-        static::send($acheteurId,
-            'demande_validee',
-            'Demande validée ✓',
-            "Votre demande {$reference} a été validée. Vous pouvez créer un bon de commande.",
-            '✅', 'green',
-            '/acheteur/bons-commande'
-        );
-    }
-
-    public static function demandeRejetee(int $acheteurId, string $reference, string $motif): void
-    {
-        static::send($acheteurId,
-            'demande_rejetee',
-            'Demande rejetée',
+        static::send($chefId, 'demande_rejetee', 'Demande rejetée',
             "Votre demande {$reference} a été rejetée : {$motif}",
-            '❌', 'red',
-            '/acheteur/demandes'
-        );
+            '❌', 'red', '/chef-chantier/demandes');
     }
 
-    public static function bonCommandeCreee(int $responsableId, string $reference, string $fournisseur): void
+    // ────────────────────────────────────────────────────────
+    // BON DE COMMANDE
+    // ────────────────────────────────────────────────────────
+
+    public static function bonCommandeCreee(string $reference, float $montant): void
     {
-        static::send($responsableId,
-            'bon_commande_cree',
-            'Nouveau bon de commande',
-            "Bon de commande {$reference} créé pour {$fournisseur}.",
-            '📦', 'blue',
-            '/responsable/validation'
-        );
+        static::sendToRole('magasinier', 'bon_commande_cree',
+            'Nouveau bon de commande à valider',
+            "Le BC {$reference} (" . number_format($montant, 2) . " MAD) attend votre validation.",
+            '📦', 'amber', '/magasinier/bons-commande');
     }
+
+    public static function bonCommandeValide(string $reference, float $montant): void
+    {
+        static::sendToRole('comptable', 'bon_commande_valide',
+            'Bon de commande validé — paiement requis',
+            "Le BC {$reference} (" . number_format($montant, 2) . " MAD) est prêt pour le paiement.",
+            '✅', 'green', '/comptable/cheques');
+    }
+
+    public static function bonCommandeValideMagasinier(int $chefId, string $reference): void
+    {
+        static::send($chefId, 'bc_valide_magasinier', 'Bon de commande validé ✓',
+            "Votre BC {$reference} a été validé par le magasinier. Le comptable va procéder au paiement.",
+            '✅', 'green', '/chef-chantier/bons-commande');
+    }
+
+    public static function bonCommandeRejete(int $chefId, string $reference, string $motif): void
+    {
+        static::send($chefId, 'bc_rejete_magasinier', 'Bon de commande rejeté',
+            "Votre BC {$reference} a été rejeté : {$motif}",
+            '❌', 'red', '/chef-chantier/bons-commande');
+    }
+
+    public static function chequeEmis(int $chefId, string $bcReference, string $numeroCheque, float $montant): void
+    {
+        static::send($chefId, 'cheque_emis', 'Chèque émis 💳',
+            "Un chèque ({$numeroCheque}) de " . number_format($montant, 2) . " MAD a été émis pour le BC {$bcReference}. Facture et BL générés automatiquement.",
+            '💳', 'blue', '/chef-chantier/livraisons');
+    }
+
+    // ────────────────────────────────────────────────────────
+    // PAIEMENTS
+    // ────────────────────────────────────────────────────────
 
     public static function paiementSoumis(float $montant, string $type): void
     {
-        static::sendToRole('responsable',
-            'paiement_soumis',
-            'Paiement en attente d\'approbation',
+        static::sendToRole('chef_chantier', 'paiement_soumis',
+            'Paiement en attente',
             "Un paiement de " . number_format($montant, 2) . " MAD ({$type}) attend votre approbation.",
-            '💰', 'amber',
-            '/responsable/paiements'
-        );
+            '💰', 'amber', '/chef-chantier/paiements');
     }
 
-    public static function paiementApprouve(int $acheteurId, float $montant): void
+    public static function paiementApprouve(int $userId, float $montant): void
     {
-        static::send($acheteurId,
-            'paiement_approuve',
-            'Paiement approuvé ✓',
+        static::send($userId, 'paiement_approuve', 'Paiement approuvé ✓',
             "Votre paiement de " . number_format($montant, 2) . " MAD a été approuvé.",
-            '✅', 'green',
-            '/acheteur/paiements'
-        );
+            '✅', 'green');
     }
 
-    public static function bonLivraisonGenere(string $reference): void
-    {
-        static::sendToRole('magasinier',
-            'bl_genere',
-            'Nouveau bon de livraison',
-            "Le bon de livraison {$reference} est disponible.",
-            '📬', 'blue',
-            '/magasinier/reception'
-        );
-    }
+    // ────────────────────────────────────────────────────────
+    // BL & FACTURES
+    // ────────────────────────────────────────────────────────
 
     public static function bonLivraisonDebloque(string $reference): void
     {
-        static::sendToRole('magasinier',
-            'bl_debloque',
+        static::sendToRole('magasinier', 'bl_debloque',
             'Bon de livraison débloqué',
-            "Le bon de livraison {$reference} est débloqué. Vous pouvez réceptionner la marchandise.",
-            '🔓', 'amber',
-            '/magasinier/reception'
-        );
+            "Le BL {$reference} est débloqué. Vous pouvez réceptionner la marchandise.",
+            '🔓', 'amber', '/magasinier/reception');
     }
 
     public static function factureGeneree(string $numero, float $montant): void
     {
-        static::sendToRole('comptable',
-            'facture_generee',
+        static::sendToRole('comptable', 'facture_generee',
             'Nouvelle facture',
             "Facture {$numero} de " . number_format($montant, 2) . " MAD générée.",
-            '🧾', 'red',
-            '/comptable/factures'
-        );
+            '🧾', 'red', '/comptable/factures');
     }
 }

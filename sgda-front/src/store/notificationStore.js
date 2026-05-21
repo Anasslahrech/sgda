@@ -8,7 +8,7 @@ export const useNotificationStore = create((set, get) => ({
   unreadCount:   0,
   loading:       false,
   connected:     false,
-  toasts:        [], // notifications popup temps réel
+  toasts:        [],
 
   // ── Charger depuis l'API ───────────────────────────────────
   load: async () => {
@@ -31,18 +31,17 @@ export const useNotificationStore = create((set, get) => ({
 
     try {
       const echo = getEcho()
+      if (!echo) return // encore en cours de déconnexion
 
       echo.private(`notifications.${userId}`)
         .listen('.notification.new', (data) => {
           const notif = { ...data, read: false }
 
-          // Ajouter dans la liste
           set(state => ({
             notifications: [notif, ...state.notifications],
             unreadCount:   state.unreadCount + 1,
           }))
 
-          // Afficher le toast
           get().addToast(notif)
         })
 
@@ -93,7 +92,7 @@ export const useNotificationStore = create((set, get) => ({
       await api.delete(`/notifications/${id}`)
       set(state => ({
         notifications: state.notifications.filter(n => n.id !== id),
-        unreadCount: state.notifications.find(n=>n.id===id&&!n.read)
+        unreadCount: state.notifications.find(n => n.id === id && !n.read)
           ? Math.max(0, state.unreadCount - 1)
           : state.unreadCount,
       }))
@@ -116,7 +115,6 @@ export const useNotificationStore = create((set, get) => ({
   addToast: (notif) => {
     const id = notif.id || Date.now()
     set(state => ({ toasts: [...state.toasts, { ...notif, toastId: id }] }))
-    // Auto-supprimer après 5s
     setTimeout(() => {
       set(state => ({ toasts: state.toasts.filter(t => t.toastId !== id) }))
     }, 5000)

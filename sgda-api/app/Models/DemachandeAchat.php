@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Activitylog\LogOptions;
 
@@ -36,7 +37,7 @@ class DemachandeAchat extends Model
             ->logOnly(['objet', 'statut', 'montant_estime', 'motif_rejet'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
-            ->setDescriptionForEvent(fn(string $eventName) => match($eventName) {
+            ->setDescriptionForEvent(fn(string $eventName) => match ($eventName) {
                 'created' => "Demande {$this->reference} créée",
                 'updated' => "Demande {$this->reference} mise à jour",
                 'deleted' => "Demande {$this->reference} supprimée",
@@ -60,9 +61,34 @@ class DemachandeAchat extends Model
         return $this->hasMany(BonCommande::class, 'demande_id');
     }
 
+    // ── Génération de référence unique et sécurisée ───────────
+    /**
+     * Génère une référence de type DA-YYYY-XXXX.
+     *
+     * ⚠️  DOIT être appelée à l'intérieur d'une DB::transaction()
+     *     pour que le lockForUpdate() soit effectif.
+     *
+     * Ancienne logique (❌ bugguée) :
+     *   $count = self::count() + 1;  → casse si un enregistrement est supprimé
+     *
+     * Nouvelle logique (✅) :
+     *   On cherche la dernière référence de l'année et on incrémente.
+     */
     public static function genererReference(): string
     {
-        $count = self::count() + 1;
-        return 'DA-' . date('Y') . '-' . str_pad($count, 4, '0', STR_PAD_LEFT);
+        $year   = date('Y');
+        $prefix = "DA-{$year}-";
+
+        $last = DB::table('demandes_achat')
+            ->where('reference', 'like', $prefix . '%')
+            ->orderByDesc('reference')
+            ->lockForUpdate()
+            ->value('reference');
+
+        $next = $last
+            ? str_pad((int) substr($last, -4) + 1, 4, '0', STR_PAD_LEFT)
+            : '0001';
+
+        return $prefix . $next;
     }
 }

@@ -1,21 +1,39 @@
-// ============================================================
-// app/Exports/BonsCommandeExport.php
-// ============================================================
+<?php
+
+namespace App\Exports;
+
 use App\Models\BonCommande;
- 
+use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+
 class BonsCommandeExport implements FromCollection, WithHeadings, WithMapping, WithStyles, ShouldAutoSize
 {
     protected $filters;
-    public function __construct(array $filters = []) { $this->filters = $filters; }
- 
+
+    public function __construct(array $filters = [])
+    {
+        $this->filters = $filters;
+    }
+
     public function collection()
     {
         $query = BonCommande::with('demande', 'acheteur');
-        if (!empty($this->filters['statut'])) $query->where('statut', $this->filters['statut']);
-        if (!empty($this->filters['user_id'])) $query->where('user_id', $this->filters['user_id']);
+
+        if (!empty($this->filters['statut'])) {
+            $query->where('statut', $this->filters['statut']);
+        }
+
+        if (!empty($this->filters['user_id'])) {
+            $query->where('user_id', $this->filters['user_id']);
+        }
+
         return $query->latest()->get();
     }
- 
+
     public function headings(): array
     {
         return [
@@ -24,7 +42,7 @@ class BonsCommandeExport implements FromCollection, WithHeadings, WithMapping, W
             'Date Livraison Prévue', 'Acheteur', 'Notes', 'Date Création',
         ];
     }
- 
+
     public function map($bc): array
     {
         return [
@@ -42,12 +60,14 @@ class BonsCommandeExport implements FromCollection, WithHeadings, WithMapping, W
             $bc->created_at->format('d/m/Y H:i'),
         ];
     }
- 
+
     public function styles(Worksheet $sheet)
     {
         return [
-            1 => ['font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
-                  'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '7C3AED']]],
+            1 => [
+                'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+                'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '7C3AED']]
+            ],
         ];
     }
 }

@@ -1,5 +1,5 @@
 // src/components/Layout/AppLayout.jsx
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Outlet } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { useNotificationStore } from '../../store/notificationStore'
@@ -10,13 +10,20 @@ import Header from './Header'
 export default function AppLayout() {
   const { user }                      = useAuthStore()
   const { connect, disconnect, load } = useNotificationStore()
+  const connectedRef = useRef(false)
 
   useEffect(() => {
-    if (!user?.id) return
+    if (!user?.id || connectedRef.current) return
+
+    connectedRef.current = true
     load()
     connect(user.id)
-    return () => disconnect()
-  }, [user?.id, connect, disconnect, load])
+
+    return () => {
+      connectedRef.current = false
+      disconnect()
+    }
+  }, [user?.id])
 
   return (
     <div data-layout="app" style={{

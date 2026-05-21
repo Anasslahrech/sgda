@@ -1,22 +1,25 @@
+// src/lib/echo.js
 import Echo from 'laravel-echo'
 import Pusher from 'pusher-js'
- 
+
 window.Pusher = Pusher
- 
-let echoInstance = null
- 
+
+let echoInstance    = null
+let isDisconnecting = false
+
 export function getEcho() {
-  if (echoInstance) return echoInstance
- 
+  if (echoInstance)    return echoInstance
+  if (isDisconnecting) return null
+
   echoInstance = new Echo({
-    broadcaster:   'reverb',
-    key:           import.meta.env.VITE_REVERB_APP_KEY,
-    wsHost:        import.meta.env.VITE_REVERB_HOST || 'localhost',
-    wsPort:        import.meta.env.VITE_REVERB_PORT || 8080,
-    wssPort:       import.meta.env.VITE_REVERB_PORT || 8080,
-    forceTLS:      (import.meta.env.VITE_REVERB_SCHEME || 'http') === 'https',
+    broadcaster:       'reverb',
+    key:               import.meta.env.VITE_REVERB_APP_KEY,
+    wsHost:            import.meta.env.VITE_REVERB_HOST || 'localhost',
+    wsPort:            import.meta.env.VITE_REVERB_PORT || 8080,
+    wssPort:           import.meta.env.VITE_REVERB_PORT || 8080,
+    forceTLS:          (import.meta.env.VITE_REVERB_SCHEME || 'http') === 'https',
     enabledTransports: ['ws', 'wss'],
-    authEndpoint:  '/broadcasting/auth',
+    authEndpoint:      '/broadcasting/auth',
     auth: {
       headers: {
         Authorization: `Bearer ${localStorage.getItem('token')}`,
@@ -24,14 +27,16 @@ export function getEcho() {
       },
     },
   })
- 
+
   return echoInstance
 }
- 
+
 export function disconnectEcho() {
-  if (echoInstance) {
-    echoInstance.disconnect()
-    echoInstance = null
-  }
+  if (!echoInstance) return
+
+  isDisconnecting = true
+  echoInstance.disconnect()
+  echoInstance = null
+
+  setTimeout(() => { isDisconnecting = false }, 500)
 }
- 

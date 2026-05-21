@@ -1,18 +1,15 @@
 import api from './axios'
 
-// ── Auth ────────────────────────────────────────────────────
 export const authAPI = {
-  login:  (data)       => api.post('/auth/login', data),
-  logout: ()           => api.post('/auth/logout'),
-  me:     ()           => api.get('/auth/me'),
+  login:  (data) => api.post('/auth/login', data),
+  logout: ()     => api.post('/auth/logout'),
+  me:     ()     => api.get('/auth/me'),
 }
 
-// ── Dashboard ───────────────────────────────────────────────
 export const dashboardAPI = {
   stats: () => api.get('/dashboard'),
 }
 
-// ── Users (Admin) ───────────────────────────────────────────
 export const usersAPI = {
   list:         (params) => api.get('/admin/users', { params }),
   create:       (data)   => api.post('/admin/users', data),
@@ -24,7 +21,14 @@ export const usersAPI = {
   getRoles:     ()       => api.get('/admin/roles'),
 }
 
-// ── Demandes d'achat ────────────────────────────────────────
+export const chantiersAPI = {
+  list:   (params) => api.get('/chantiers', { params }),
+  create: (data)   => api.post('/chantiers', data),
+  show:   (id)     => api.get(`/chantiers/${id}`),
+  update: (id, d)  => api.put(`/chantiers/${id}`, d),
+  delete: (id)     => api.delete(`/chantiers/${id}`),
+}
+
 export const demandesAPI = {
   list:     (params) => api.get('/demandes', { params }),
   create:   (data)   => api.post('/demandes', data),
@@ -36,7 +40,6 @@ export const demandesAPI = {
   rejeter:  (id, d)  => api.post(`/demandes/${id}/rejeter`, d),
 }
 
-// ── Bons de commande ────────────────────────────────────────
 export const bonCommandeAPI = {
   list:           (params) => api.get('/bons-commande', { params }),
   create:         (data)   => api.post('/bons-commande', data),
@@ -46,7 +49,6 @@ export const bonCommandeAPI = {
   genererBL:      (id)     => api.post(`/bons-commande/${id}/generer-bon-livraison`),
 }
 
-// ── Bons de livraison ───────────────────────────────────────
 export const bonLivraisonAPI = {
   list:         (params) => api.get('/bons-livraison', { params }),
   show:         (id)     => api.get(`/bons-livraison/${id}`),
@@ -54,15 +56,13 @@ export const bonLivraisonAPI = {
   receptionner: (id, d)  => api.post(`/bons-livraison/${id}/receptionner`, d),
 }
 
-// ── Paiements ───────────────────────────────────────────────
 export const paiementsAPI = {
-  list:     (params) => api.get('/paiements', { params }),
-  create:   (data)   => api.post('/paiements', data),
-  show:     (id)     => api.get(`/paiements/${id}`),
-  approuver:(id)     => api.post(`/paiements/${id}/approuver`),
+  list:      (params) => api.get('/paiements', { params }),
+  create:    (data)   => api.post('/paiements', data),
+  show:      (id)     => api.get(`/paiements/${id}`),
+  approuver: (id)     => api.post(`/paiements/${id}/approuver`),
 }
 
-// ── Factures ────────────────────────────────────────────────
 export const facturesAPI = {
   list:         (params) => api.get('/factures', { params }),
   create:       (data)   => api.post('/factures', data),
@@ -71,7 +71,6 @@ export const facturesAPI = {
   marquerPayee: (id)     => api.post(`/factures/${id}/marquer-payee`),
 }
 
-// ── Chèques ─────────────────────────────────────────────────
 export const chequesAPI = {
   list:      (params) => api.get('/cheques', { params }),
   create:    (data)   => api.post('/cheques', data),

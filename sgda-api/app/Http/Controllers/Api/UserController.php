@@ -23,7 +23,7 @@ class UserController extends Controller
             'name'     => 'required|string|max:255',
             'email'    => 'required|email|unique:users,email',
             'password' => 'required|string|min:8',
-            'role'     => 'required|string|exists:roles,name',
+            'role'     => 'sometimes|string|exists:roles,name',
         ]);
 
         $user = User::create([
@@ -33,11 +33,13 @@ class UserController extends Controller
             'is_active' => true,
         ]);
 
-        $user->assignRole($validated['role']);
+        if (!empty($validated['role'])) {
+            $user->assignRole($validated['role']);
+        }
 
         return response()->json([
             'message' => 'Utilisateur créé.',
-            'user'    => $user->load('roles'),
+            'data'    => $user->load('roles'),
         ], 201);
     }
 
@@ -49,32 +51,68 @@ class UserController extends Controller
     public function update(Request $request, User $user)
     {
         $validated = $request->validate([
-            'name'  => 'sometimes|string|max:255',
-            'email' => ['sometimes', 'email', Rule::unique('users')->ignore($user->id)],
+            'name'     => 'sometimes|string|max:255',
+            'email'    => ['sometimes', 'email', Rule::unique('users')->ignore($user->id)],
+            'password' => 'sometimes|string|min:8',
         ]);
+
+        if (!empty($validated['password'])) {
+            $validated['password'] = bcrypt($validated['password']);
+        } else {
+            unset($validated['password']);
+        }
 
         $user->update($validated);
 
         return response()->json([
             'message' => 'Utilisateur mis à jour.',
-            'user'    => $user->load('roles'),
+            'data'    => $user->load('roles'),
         ]);
     }
 
     public function destroy(User $user)
     {
+        // Empêcher la suppression de son propre compte
         if ($user->id === auth()->id()) {
-            return response()->json(['message' => 'Impossible de supprimer votre propre compte.'], 403);
+            return response()->json([
+                'message' => 'Impossible de supprimer votre propre compte.'
+            ], 403);
         }
-        $user->delete();
-        return response()->json(['message' => 'Utilisateur supprimé.']);
+
+        try {
+            // Nullifier les FK vers cet utilisateur avant suppression
+            // pour ne pas casser les historiques (bons de commande, demandes, etc.)
+            foreach ([
+                'bons_commande',
+                'demandes_achat',
+                'paiements',
+                'factures',
+                'bons_livraison',
+            ] as $table) {
+                if (\Schema::hasTable($table) && \Schema::hasColumn($table, 'user_id')) {
+                    \DB::table($table)->where('user_id', $user->id)->update(['user_id' => null]);
+                }
+            }
+
+            $user->delete();
+
+            return response()->json(['message' => 'Utilisateur supprimé.']);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Impossible de supprimer cet utilisateur : il possède des données liées.'
+            ], 422);
+        }
     }
 
     public function assignRole(Request $request, User $user)
     {
         $request->validate(['role' => 'required|string|exists:roles,name']);
         $user->syncRoles([$request->role]);
-        return response()->json(['message' => 'Rôle assigné.', 'user' => $user->load('roles')]);
+        return response()->json([
+            'message' => 'Rôle assigné.',
+            'data'    => $user->load('roles'),
+        ]);
     }
 
     public function toggleActive(User $user)
@@ -86,11 +124,10 @@ class UserController extends Controller
         ]);
     }
 
-    // ✅ CORRIGÉ — filtrer par guard sanctum
-   public function getRoles()
-{
-    return response()->json(Role::where('guard_name', 'sanctum')->get());
-}
+    public function getRoles()
+    {
+        return response()->json(Role::where('guard_name', 'sanctum')->get());
+    }
 
     public function getPermissions()
     {
