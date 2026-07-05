@@ -1,5 +1,4 @@
 <?php
-// app/Models/AlerteConfig.php
 
 namespace App\Models;
 

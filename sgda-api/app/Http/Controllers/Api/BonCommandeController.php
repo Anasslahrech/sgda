@@ -69,7 +69,6 @@ class BonCommandeController extends Controller
 
         $tva = $v['tva'] ?? 20;
 
-        // Si fournisseur_id fourni, on synchronise le champ texte depuis la relation
         if (!empty($v['fournisseur_id'])) {
             $f = Fournisseur::find($v['fournisseur_id']);
             $v['fournisseur']         = $f->nom;
@@ -78,17 +77,16 @@ class BonCommandeController extends Controller
 
         $bc = BonCommande::create([
             ...$v,
-            'user_id'       => $request->user()->id,
-            'reference'     => BonCommande::genererReference(),
-            'client_nom'    => config('app.company_name', 'FTPR-SARL'),
-            'client_adresse'=> config('app.company_address', ''),
-            'date_bc'       => now()->toDateString(),
-            'tva'           => $tva,
-            'montant_ttc'   => round($v['montant_ht'] * (1 + $tva / 100), 2),
-            'statut'        => 'en_attente',
+            'user_id'        => $request->user()->id,
+            'reference'      => BonCommande::genererReference(),
+            'client_nom'     => config('app.company_name', 'FTPR-SARL'),
+            'client_adresse' => config('app.company_address', ''),
+            'date_bc'        => now()->toDateString(),
+            'tva'            => $tva,
+            'montant_ttc'    => round($v['montant_ht'] * (1 + $tva / 100), 2),
+            'statut'         => 'en_attente',
         ]);
 
-        // Enregistrer l'historique des prix pour chaque ligne avec article_id
         $this->enregistrerHistoriquePrix($bc, $v['lignes'] ?? []);
 
         return response()->json(['message' => 'Bon de commande créé.', 'bon_commande' => $bc], 201);
@@ -118,7 +116,6 @@ class BonCommandeController extends Controller
             'lignes.*.prix_unitaire'=> 'nullable|numeric|min:0',
         ]);
 
-        // Synchroniser le champ texte si fournisseur_id changé
         if (!empty($v['fournisseur_id'])) {
             $f = Fournisseur::find($v['fournisseur_id']);
             $v['fournisseur']         = $f->nom;
@@ -155,8 +152,21 @@ class BonCommandeController extends Controller
             'valide_par' => $request->user()->id,
         ]);
 
-        NotificationService::bonCommandeValide($bonCommande->reference, $bonCommande->montant_ttc);
-        NotificationService::bonCommandeValideMagasinier($bonCommande->user_id, $bonCommande->reference);
+        // Notifier le créateur du BC (magasinier ou chef chantier)
+        try {
+            NotificationService::bonCommandeValide(
+                (int) $bonCommande->user_id,
+                $bonCommande->reference
+            );
+        } catch (\Throwable $e) {}
+
+        // Notifier les comptables qu'un BC est prêt pour paiement
+        try {
+            NotificationService::bonCommandePretPourPaiement(
+                $bonCommande->reference,
+                $bonCommande->montant_ttc
+            );
+        } catch (\Throwable $e) {}
 
         return response()->json([
             'message'      => 'Bon de commande validé.',
@@ -177,7 +187,13 @@ class BonCommandeController extends Controller
             'notes'  => $request->motif,
         ]);
 
-        NotificationService::bonCommandeRejete($bonCommande->user_id, $bonCommande->reference, $request->motif);
+        try {
+            NotificationService::bonCommandeRejete(
+                (int) $bonCommande->user_id,
+                $bonCommande->reference,
+                $request->motif
+            );
+        } catch (\Throwable $e) {}
 
         return response()->json(['message' => 'Bon de commande rejeté.', 'bon_commande' => $bonCommande]);
     }
@@ -200,7 +216,6 @@ class BonCommandeController extends Controller
                 'date_prix'       => now()->toDateString(),
             ]);
 
-            // Mettre à jour le prix de référence de l'article si plus récent
             Article::where('id', $ligne['article_id'])->update([
                 'prix_unitaire' => $ligne['prix_unitaire'],
             ]);

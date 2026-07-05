@@ -16,9 +16,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         // ── 1. Créer les rôles ───────────────────────────────
-        // Suppression des anciens rôles acheteur / responsable
-        // Rôles valides : admin | chef_chantier | magasinier | comptable
-        $roles = ['admin', 'chef_chantier', 'magasinier', 'comptable'];
+        $roles = ['admin', 'chef_chantier', 'magasinier', 'comptable', 'livreur'];
 
         foreach ($roles as $roleName) {
             Role::firstOrCreate(
@@ -30,27 +28,33 @@ class DatabaseSeeder extends Seeder
         $users = [
             [
                 'name'     => 'Administrateur',
-                'email'    => 'admin@example.com',
+                'email'    => 'admin@sgda.ma',
                 'password' => Hash::make('password'),
                 'role'     => 'admin',
             ],
             [
                 'name'     => 'Chef Chantier',
-                'email'    => 'chef@example.com',
+                'email'    => 'chef@sgda.ma',
                 'password' => Hash::make('password'),
                 'role'     => 'chef_chantier',
             ],
             [
                 'name'     => 'Magasinier',
-                'email'    => 'magasinier@example.com',
+                'email'    => 'magasinier@sgda.ma',
                 'password' => Hash::make('password'),
                 'role'     => 'magasinier',
             ],
             [
                 'name'     => 'Comptable',
-                'email'    => 'comptable@example.com',
+                'email'    => 'comptable@sgda.ma',
                 'password' => Hash::make('password'),
                 'role'     => 'comptable',
+            ],
+            [
+                'name'     => 'Livreur',
+                'email'    => 'livreur@sgda.ma',
+                'password' => Hash::make('password'),
+                'role'     => 'livreur',
             ],
         ];
 
@@ -65,5 +69,8 @@ class DatabaseSeeder extends Seeder
 
             $user->syncRoles([$role]);
         }
+
+        // ── 3. Seeder des chantiers ───────────────────────────
+        $this->call(ChantierSeeder::class);
     }
 }

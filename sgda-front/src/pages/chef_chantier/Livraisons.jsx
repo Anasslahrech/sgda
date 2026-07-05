@@ -1,7 +1,8 @@
-// src/pages/chef_chantier/Livraisons.jsx
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import ExportImport from '../../components/UI/ExportImport'
 import api from '../../api/axios'
+import Echo from 'laravel-echo'
+import Pusher from 'pusher-js'
 
 const BL_CLS = {
   bloque:   'badge-red',
@@ -18,13 +19,15 @@ export default function ChefLivraisons() {
   const [livraisons, setLivraisons] = useState([])
   const [loading,    setLoading]    = useState(true)
   const [search,     setSearch]     = useState('')
-  const [filterSt,   setFilterSt]   = useState('')
+  const [filterSt,   setFilterSt]   = useState('')  // ✅ corrigé
   const [modal,      setModal]      = useState(null)
   const [selected,   setSelected]   = useState(null)
   const [lignes,     setLignes]     = useState([])
   const [loadingBL,  setLoadingBL]  = useState(false)
   const [saving,     setSaving]     = useState(false)
   const [actMsg,     setActMsg]     = useState('')
+  const [notif,      setNotif]      = useState(null)
+  const echoRef = useRef(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -36,6 +39,56 @@ export default function ChefLivraisons() {
 
   useEffect(() => { load() }, [load])
 
+  // ✅ Polling automatique toutes les 30 secondes
+  useEffect(() => {
+    const interval = setInterval(() => { load() }, 30000)
+    return () => clearInterval(interval)
+  }, [load])
+
+  // WebSocket — écoute les livraisons en temps réel
+  useEffect(() => {
+    window.Pusher = Pusher
+    echoRef.current = new Echo({
+      broadcaster:        'reverb',
+      key:                import.meta.env.VITE_REVERB_APP_KEY,
+      wsHost:             import.meta.env.VITE_REVERB_HOST,
+      wsPort:             import.meta.env.VITE_REVERB_PORT,
+      wssPort:            import.meta.env.VITE_REVERB_PORT,
+      forceTLS:           false,
+      enabledTransports:  ['ws'],
+    })
+    return () => { echoRef.current?.disconnect() }
+  }, [])
+
+  // Abonne aux livraisons quand elles sont chargées
+  useEffect(() => {
+    if (!echoRef.current || livraisons.length === 0) return
+    const channels = []
+
+    livraisons
+      .filter(bl => bl.statut === 'debloque')
+      .forEach(bl => {
+        const ch = echoRef.current.join(`livraison.${bl.id}`)
+          .listen('.statut.updated', data => {
+            const msgs = {
+              en_route: `🚚 BL ${bl.reference} — Le livreur a démarré`,
+              arrive:   `📍 BL ${bl.reference} — Le livreur est arrivé !`,
+              livre:    `✅ BL ${bl.reference} — Livraison terminée !`,
+            }
+            // Afficher notification visuelle
+            setNotif({ msg: msgs[data.statut] ?? data.statut, statut: data.statut })
+            setTimeout(() => setNotif(null), 5000)
+            // Recharger la liste
+            load()
+          })
+        channels.push(ch)
+      })
+
+    return () => {
+      channels.forEach(ch => ch.stopListening('.statut.updated'))
+    }
+  }, [livraisons, load])
+
   const filtered = livraisons.filter(bl => {
     const ok1 = !search ||
       bl.reference?.toLowerCase().includes(search.toLowerCase()) ||
@@ -46,7 +99,6 @@ export default function ChefLivraisons() {
 
   const flash = msg => { setActMsg(msg); setTimeout(() => setActMsg(''), 3500) }
 
-  // ✅ CORRIGÉ : lignes → res.data.lignes (champ JSON du modèle)
   const openLignes = async bl => {
     setSelected(bl); setLignes([]); setModal('lignes'); setLoadingBL(true)
     try {
@@ -74,19 +126,44 @@ export default function ChefLivraisons() {
     recus:     livraisons.filter(b => b.statut === 'recu').length,
   }
 
+  const NOTIF_COLORS = {
+    en_route: { bg: '#fffbeb', border: '#fde68a', color: '#92400e' },
+    arrive:   { bg: '#eff6ff', border: '#bfdbfe', color: '#1d4ed8' },
+    livre:    { bg: '#f0fdf4', border: '#bbf7d0', color: '#15803d' },
+  }
+
   return (
     <div className="crud-page">
       <div className="crud-header">
         <div>
           <h1>Bons de livraison</h1>
           <p>
-            {livraisons.length} BL total · <span style={{ color: '#b91c1c' }}>{kpis.bloques} bloqué(s)</span>
-            {' · '}<span style={{ color: '#d97706' }}>{kpis.debloques} débloqué(s)</span>
-            {' · '}<span style={{ color: '#15803d' }}>{kpis.recus} reçu(s)</span>
+            {livraisons.length} BL total ·{' '}
+            <span style={{ color: '#b91c1c' }}>{kpis.bloques} bloqué(s)</span>
+            {' · '}
+            <span style={{ color: '#d97706' }}>{kpis.debloques} débloqué(s)</span>
+            {' · '}
+            <span style={{ color: '#15803d' }}>{kpis.recus} reçu(s)</span>
           </p>
         </div>
         <button className="btn-action ghost" onClick={load}>↻ Actualiser</button>
       </div>
+
+      {/* Notification temps réel */}
+      {notif && (
+        <div style={{
+          background:   NOTIF_COLORS[notif.statut]?.bg     ?? '#f0fdf4',
+          border:       `1px solid ${NOTIF_COLORS[notif.statut]?.border ?? '#bbf7d0'}`,
+          color:        NOTIF_COLORS[notif.statut]?.color   ?? '#15803d',
+          borderRadius: 10, padding: '12px 16px', marginBottom: 10,
+          display: 'flex', alignItems: 'center', gap: 10,
+          fontSize: 13, fontWeight: 600,
+          animation: 'fadeIn .3s ease',
+        }}>
+          <span style={{ fontSize: 20 }}>🔔</span>
+          {notif.msg}
+        </div>
+      )}
 
       {actMsg && <div className="info-box" style={{ marginBottom: 8 }}>{actMsg}</div>}
 
@@ -109,13 +186,49 @@ export default function ChefLivraisons() {
 
       <ExportImport type="bons-livraison" label="Bons de livraison" onImportDone={load} />
 
+      {/* Onglets filtre rapide */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <button
+          className={`btn-action ${filterSt === '' ? '' : 'ghost'}`}
+          onClick={() => setFilterSt('')}
+        >
+          Tous ({livraisons.length})
+        </button>
+        <button
+          className={`btn-action ${filterSt === 'debloque' ? '' : 'ghost'}`}
+          onClick={() => setFilterSt('debloque')}
+          style={{ background: filterSt === 'debloque' ? '#d97706' : '', borderColor: filterSt === 'debloque' ? '#d97706' : '', color: filterSt === 'debloque' ? '#fff' : '' }}
+        >
+          🚚 En cours ({kpis.debloques})
+        </button>
+        <button
+          className={`btn-action ${filterSt === 'bloque' ? '' : 'ghost'}`}
+          onClick={() => setFilterSt('bloque')}
+          style={{ background: filterSt === 'bloque' ? '#b91c1c' : '', borderColor: filterSt === 'bloque' ? '#b91c1c' : '', color: filterSt === 'bloque' ? '#fff' : '' }}
+        >
+          🔒 Bloqués ({kpis.bloques})
+        </button>
+        <button
+          className={`btn-action ${filterSt === 'recu' ? '' : 'ghost'}`}
+          onClick={() => setFilterSt('recu')}
+          style={{ background: filterSt === 'recu' ? '#15803d' : '', borderColor: filterSt === 'recu' ? '#15803d' : '', color: filterSt === 'recu' ? '#fff' : '' }}
+        >
+          ✅ Reçus ({kpis.recus})
+        </button>
+      </div>
+
       <div className="filter-row">
-        <input className="search-inp" placeholder="Référence BL ou bon de commande…" value={search} onChange={e => setSearch(e.target.value)} />
-        <select className="filter-sel" value={filterSt} onChange={e => setFilterSt(e.target.value)}>
-          <option value="">Tous les statuts</option>
-          {Object.entries(BL_LBL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        {(search || filterSt) && <button className="btn-action ghost" onClick={() => { setSearch(''); setFilterSt('') }}>✕ Reset</button>}
+        <input
+          className="search-inp"
+          placeholder="Référence BL ou bon de commande…"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+        />
+        {(search || filterSt) && (
+          <button className="btn-action ghost" onClick={() => { setSearch(''); setFilterSt('') }}>
+            ✕ Reset
+          </button>
+        )}
       </div>
 
       {loading ? <div className="loading-state">Chargement…</div> : (
@@ -139,11 +252,11 @@ export default function ChefLivraisons() {
                 : filtered.map(bl => (
                   <tr key={bl.id}>
                     <td><code>{bl.reference}</code></td>
-                    <td>
-                      <code style={{ fontSize: 11 }}>{bl.bon_commande?.reference || '—'}</code>
-                    </td>
+                    <td><code style={{ fontSize: 11 }}>{bl.bon_commande?.reference || '—'}</code></td>
                     <td>{bl.fournisseur?.nom || bl.bon_commande?.fournisseur || '—'}</td>
-                    <td style={{ fontSize: 12 }}>{bl.date_livraison ? new Date(bl.date_livraison).toLocaleDateString('fr-FR') : '—'}</td>
+                    <td style={{ fontSize: 12 }}>
+                      {bl.date_livraison ? new Date(bl.date_livraison).toLocaleDateString('fr-FR') : '—'}
+                    </td>
                     <td style={{ fontSize: 12, color: 'var(--text-3)' }}>{bl.bl_fournisseur_ref || '—'}</td>
                     <td>
                       <span className={`badge ${BL_CLS[bl.statut] || 'badge-gray'}`}>
@@ -162,13 +275,12 @@ export default function ChefLivraisons() {
                     <td>
                       <div className="row-actions">
                         <button className="ic-btn" title="Voir détails" onClick={() => openView(bl)}>👁</button>
-                        <button className="ic-btn blue" title="Voir lignes livraison" onClick={() => openLignes(bl)}>📋</button>
+                        <button className="ic-btn blue" title="Voir lignes" onClick={() => openLignes(bl)}>📋</button>
                         {bl.statut === 'bloque' && (
                           <button
                             className="btn-action success sm"
                             onClick={() => handleDebloquer(bl)}
                             disabled={saving}
-                            title="Débloquer ce BL"
                           >
                             🔓 Débloquer
                           </button>
@@ -214,7 +326,11 @@ export default function ChefLivraisons() {
               <div className="dialog-foot">
                 <button className="btn-action ghost" onClick={() => setModal(null)}>Fermer</button>
                 {selected.statut === 'bloque' && (
-                  <button className="btn-action success" onClick={() => { handleDebloquer(selected); setModal(null) }} disabled={saving}>
+                  <button
+                    className="btn-action success"
+                    onClick={() => { handleDebloquer(selected); setModal(null) }}
+                    disabled={saving}
+                  >
                     🔓 Débloquer
                   </button>
                 )}
@@ -224,7 +340,7 @@ export default function ChefLivraisons() {
         </div>
       )}
 
-      {/* MODAL LIGNES LIVRAISON */}
+      {/* MODAL LIGNES */}
       {modal === 'lignes' && selected && (
         <div className="overlay" onClick={e => e.target === e.currentTarget && setModal(null)}>
           <div className="dialog dialog-lg">
@@ -264,9 +380,7 @@ export default function ChefLivraisons() {
                             <td style={{ fontWeight: 600 }}>{l.designation}</td>
                             <td><span className="badge badge-gray">{l.unite || '—'}</span></td>
                             <td>{l.quantite_commandee}</td>
-                            <td>
-                              <strong style={{ color: '#15803d' }}>{l.quantite_livree}</strong>
-                            </td>
+                            <td><strong style={{ color: '#15803d' }}>{l.quantite_livree}</strong></td>
                             <td>
                               <span style={{ color: restPct > 0 ? '#d97706' : '#15803d', fontWeight: 600 }}>
                                 {l.quantite_restante}

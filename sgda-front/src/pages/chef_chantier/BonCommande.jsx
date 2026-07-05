@@ -60,11 +60,11 @@ export default function ChefBonCommande() {
       const [b, d, c] = await Promise.all([
         api.get('/bons-commande'),
         api.get('/demandes', { params: { statut: 'valide' } }),
-        api.get('/chantiers').catch(() => ({ data: { data: [] } })), // ← pas bloquant si vide
+        api.get('/chantiers/actifs').catch(() => ({ data: [] })),
       ])
       setBons(b.data.data || [])
       setDemandes(d.data.data || [])
-      setChantiers(c.data.data || c.data || [])
+      setChantiers(Array.isArray(c.data) ? c.data : (c.data.data || []))
     } finally { setLoading(false) }
   }, [])
 

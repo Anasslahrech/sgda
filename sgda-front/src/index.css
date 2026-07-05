@@ -1259,6 +1259,7 @@ div[class*="bg-blue-50"]  { background: var(--blue-light) !important;   border-l
   padding:         1rem;
   z-index:         100;
   animation:       fadeIn .15s ease;
+  overflow-y:      auto;            /* ✅ scroll si écran très petit */
 }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
@@ -1267,10 +1268,13 @@ div[class*="bg-blue-50"]  { background: var(--blue-light) !important;   border-l
   border-radius: var(--r4);
   width:         100%;
   max-width:     540px;
+  max-height:    90vh;          /* ✅ limite la hauteur */
   box-shadow:    var(--s3);
   border:        1px solid var(--border);
   animation:     modalIn .2s cubic-bezier(.34,1.56,.64,1);
   overflow:      hidden;
+  display:       flex;           /* ✅ flex pour que body scroll */
+  flex-direction: column;
 }
 .dialog-sm { max-width: 400px; }
 
@@ -1312,10 +1316,12 @@ div[class*="bg-blue-50"]  { background: var(--blue-light) !important;   border-l
 .dialog-head button:hover { background: var(--red-light); color: var(--red); }
 
 .dialog-body {
-  padding: 1.25rem;
-  display: flex;
+  padding:    1.25rem;
+  display:    flex;
   flex-direction: column;
-  gap: .875rem;
+  gap:        .875rem;
+  overflow-y: auto;             /* ✅ scroll interne */
+  flex:       1;                /* ✅ prend l'espace restant */
 }
 
 .dialog-foot {
@@ -1323,9 +1329,10 @@ div[class*="bg-blue-50"]  { background: var(--blue-light) !important;   border-l
   align-items:     center;
   justify-content: flex-end;
   gap:             8px;
-  padding-top:     .75rem;
+  padding:         .75rem 1.25rem;  /* ✅ padding latéral aussi */
   border-top:      1px solid var(--border-light);
-  margin-top:      .25rem;
+  flex-shrink:     0;               /* ✅ ne rétrécit jamais */
+  background:      var(--surface);  /* ✅ toujours visible */
 }
 
 /* ── Formulaire ── */

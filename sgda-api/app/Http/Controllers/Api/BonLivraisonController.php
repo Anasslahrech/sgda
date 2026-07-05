@@ -1,5 +1,4 @@
 <?php
-// app/Http/Controllers/Api/BonLivraisonController.php
 
 namespace App\Http\Controllers\Api;
 
@@ -7,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\BonLivraison;
 use App\Models\BonSortie;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use App\Services\NotificationService;
 
 class BonLivraisonController extends Controller
 {
@@ -16,7 +17,7 @@ class BonLivraisonController extends Controller
             'bonCommande.demande',
             'bonCommande.chefChantier',
             'receptionnaire',
-            'bonSortie', // ✅ AJOUTÉ
+            'bonSortie',
         ])->latest()->paginate(15);
 
         return response()->json($bls);
@@ -28,7 +29,7 @@ class BonLivraisonController extends Controller
             'bonCommande.demande',
             'bonCommande.chefChantier',
             'receptionnaire',
-            'bonSortie', // ✅ AJOUTÉ
+            'bonSortie',
         ]));
     }
 
@@ -49,34 +50,40 @@ class BonLivraisonController extends Controller
 
         $request->validate(['observations' => 'nullable|string']);
 
-        // 1. Marquer le BL comme reçu
-        $bonLivraison->update([
-            'statut'         => 'recu',
-            'date_reception' => now(),
-            'recu_par'       => $request->user()->id,
-            'observations'   => $request->observations,
-        ]);
+        try {
+            return DB::transaction(function () use ($request, $bonLivraison) {
+                $bonLivraison->update([
+                    'statut'         => 'recu',
+                    'date_reception' => now(),
+                    'recu_par'       => $request->user()->id,
+                    'observations'   => $request->observations,
+                ]);
 
-        // 2. ✅ Générer automatiquement le Bon de Sortie
-        $bonCommande = $bonLivraison->bonCommande;
+                $bonCommande = $bonLivraison->bonCommande;
 
-        $bonSortie = BonSortie::create([
-            'bon_livraison_id' => $bonLivraison->id,
-            'bon_commande_id'  => $bonLivraison->bon_commande_id,
-            'genere_par'       => $request->user()->id,
-            'reference'        => BonSortie::genererReference(),
-            'fournisseur'      => $bonCommande?->fournisseur,
-            'chantier'         => $bonCommande?->chantier ?? $bonLivraison->chantier,
-            'lignes'           => $bonLivraison->lignes,
-            'montant_ttc'      => $bonCommande?->montant_ttc,
-            'date_sortie'      => now(),
-            'observations'     => $request->observations,
-        ]);
+                $bonSortie = BonSortie::create([
+                    'bon_livraison_id' => $bonLivraison->id,
+                    'bon_commande_id'  => $bonLivraison->bon_commande_id,
+                    'genere_par'       => $request->user()->id,
+                    'reference'        => BonSortie::genererReference(),
+                    'fournisseur'      => $bonCommande?->fournisseur,
+                    'chantier'         => $bonCommande?->chantier ?? $bonLivraison->chantier,
+                    'lignes'           => $bonLivraison->lignes,
+                    'montant_ttc'      => $bonCommande?->montant_ttc,
+                    'date_sortie'      => now(),
+                    'observations'     => $request->observations,
+                ]);
 
-        return response()->json([
-            'message'      => 'Réception enregistrée et bon de sortie généré.',
-            'bon_livraison' => $bonLivraison->load('bonSortie'),
-            'bon_sortie'    => $bonSortie,
-        ]);
+                return response()->json([
+                    'message'       => 'Réception enregistrée et bon de sortie généré.',
+                    'bon_livraison' => $bonLivraison->load('bonSortie'),
+                    'bon_sortie'    => $bonSortie,
+                ]);
+            });
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Erreur lors de la réception : ' . $e->getMessage(),
+            ], 500);
+        }
     }
 }

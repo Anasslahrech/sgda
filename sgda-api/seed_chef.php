@@ -1,0 +1,1 @@
+<?php Spatie\Permission\Models\Role::firstOrCreate(["name"=>"chef_chantier","guard_name"=>"sanctum"]); $u = App\Models\User::firstOrCreate(["email"=>"chef@example.com"],["name"=>"Chef Chantier","password"=>bcrypt("password123"),"is_active"=>true]); $u->assignRole("chef_chantier"); echo $u->email;

@@ -10,11 +10,7 @@ export default function AdminRoles() {
       desc: 'Création et suivi des demandes',
       perms: ["Créer des demandes d'achat", 'Soumettre des demandes', 'Suivre l\'état des bons de commande', 'Recevoir les notifications'],
     },
-    {
-      name: 'responsable', label: 'Responsable', color: 'blue',
-      desc: 'Validation et approbation',
-      perms: ['Valider/rejeter les demandes', 'Approuver les paiements', 'Débloquer les bons de livraison'],
-    },
+   
     {
       name: 'magasinier', label: 'Magasinier', color: 'amber',
       desc: 'Gestion du stock et réception',

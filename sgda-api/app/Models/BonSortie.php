@@ -1,5 +1,4 @@
 <?php
-// app/Models/BonSortie.php
 
 namespace App\Models;
 

@@ -17,12 +17,13 @@ class DemachandeAchat extends Model
     protected $fillable = [
         'user_id', 'reference', 'objet', 'description',
         'montant_estime', 'statut', 'valide_par', 'date_validation',
-        'motif_rejet',
+        'motif_rejet', 'chantier_id', 'lignes', 'notes',
     ];
 
     protected $casts = [
         'date_validation' => 'datetime',
         'montant_estime'  => 'decimal:2',
+        'lignes'          => 'array',
     ];
 
     const STATUT_BROUILLON = 'brouillon';
@@ -30,22 +31,28 @@ class DemachandeAchat extends Model
     const STATUT_VALIDE    = 'valide';
     const STATUT_REJETE    = 'rejete';
 
-    // ── Activity Log ──────────────────────────────────────────
+    // ── Activity Log ──────────────────────────────────────────────
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
+            ->useLogName('demandes')                              // ✅ log_name correct
             ->logOnly(['objet', 'statut', 'montant_estime', 'motif_rejet'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
             ->setDescriptionForEvent(fn(string $eventName) => match ($eventName) {
                 'created' => "Demande {$this->reference} créée",
-                'updated' => "Demande {$this->reference} mise à jour",
+                'updated' => match ($this->statut) {
+                    'valide' => "Demande {$this->reference} validée",
+                    'rejete' => "Demande {$this->reference} rejetée",
+                    'soumis' => "Demande {$this->reference} soumise",
+                    default  => "Demande {$this->reference} modifiée",
+                },
                 'deleted' => "Demande {$this->reference} supprimée",
                 default   => "Demande {$this->reference} {$eventName}",
             });
     }
 
-    // ── Relations ─────────────────────────────────────────────
+    // ── Relations ─────────────────────────────────────────────────
     public function demandeur()
     {
         return $this->belongsTo(User::class, 'user_id');
@@ -60,20 +67,12 @@ class DemachandeAchat extends Model
     {
         return $this->hasMany(BonCommande::class, 'demande_id');
     }
+    public function chantier()
+    {
+        return $this->belongsTo(Chantier::class, 'chantier_id');
+    }
 
-    // ── Génération de référence unique et sécurisée ───────────
-    /**
-     * Génère une référence de type DA-YYYY-XXXX.
-     *
-     * ⚠️  DOIT être appelée à l'intérieur d'une DB::transaction()
-     *     pour que le lockForUpdate() soit effectif.
-     *
-     * Ancienne logique (❌ bugguée) :
-     *   $count = self::count() + 1;  → casse si un enregistrement est supprimé
-     *
-     * Nouvelle logique (✅) :
-     *   On cherche la dernière référence de l'année et on incrémente.
-     */
+    // ── Génération de référence unique et sécurisée ───────────────
     public static function genererReference(): string
     {
         $year   = date('Y');

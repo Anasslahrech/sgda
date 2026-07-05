@@ -1,5 +1,4 @@
 <?php
-// app/Exports/BonsSortieExport.php
 
 namespace App\Exports;
 

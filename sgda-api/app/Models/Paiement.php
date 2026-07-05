@@ -1,14 +1,15 @@
 <?php
-// app/Models/Paiement.php
 
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Spatie\Activitylog\Traits\LogsActivity;
+use Spatie\Activitylog\LogOptions;
 
 class Paiement extends Model
 {
-    use HasFactory;
+    use HasFactory, LogsActivity;
 
     protected $table = 'paiements';
 
@@ -32,6 +33,27 @@ class Paiement extends Model
     const STATUT_APPROUVE   = 'approuve';
     const STATUT_REJETE     = 'rejete';
 
+    // ── Activity Log ──────────────────────────────────────────────
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('paiements')                             // ✅ log_name correct
+            ->logOnly(['statut', 'montant', 'type_paiement', 'reference_paiement'])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs()
+            ->setDescriptionForEvent(fn(string $eventName) => match ($eventName) {
+                'created' => "Paiement {$this->reference_paiement} créé",
+                'updated' => match ($this->statut) {
+                    'approuve' => "Paiement {$this->reference_paiement} approuvé",
+                    'rejete'   => "Paiement {$this->reference_paiement} rejeté",
+                    default    => "Paiement {$this->reference_paiement} modifié",
+                },
+                'deleted' => "Paiement {$this->reference_paiement} supprimé",
+                default   => "Paiement {$this->reference_paiement} {$eventName}",
+            });
+    }
+
+    // ── Relations ─────────────────────────────────────────────────
     public function bonCommande()
     {
         return $this->belongsTo(BonCommande::class, 'bon_commande_id');

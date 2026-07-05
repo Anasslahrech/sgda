@@ -9,26 +9,31 @@ const MENUS = {
     { to: '/admin/audit',        label: "Journal d'audit", icon: '📜' },
     { to: '/admin/fournisseurs', label: 'Fournisseurs',    icon: '🏭' },
     { to: '/admin/chantiers',    label: 'Chantiers',       icon: '🏗️' },
-    { to: '/admin/alertes',      label: 'Alertes',         icon: '🔔' }, // ✅ AJOUTÉ
+    { to: '/admin/alertes',      label: 'Alertes',         icon: '🔔' },
   ],
   chef_chantier: [
     { to: '/chef-chantier/dashboard',     label: 'Tableau de bord',  icon: '📊' },
-    { to: '/chef-chantier/demandes',      label: "Demandes d'achat", icon: '📋' },
-    { to: '/chef-chantier/bons-commande', label: 'Bons de commande', icon: '📦' },
+    { to: '/chef-chantier/chantiers',     label: 'Mes chantiers',    icon: '🏗️' }, 
+    { to: '/chef-chantier/demandes',      label: "Brouillons", icon: '📋' },
+  
     { to: '/chef-chantier/livraisons',    label: 'Livraisons',       icon: '🚚' },
+    { to: '/chef-chantier/alertes',       label: 'Alertes',          icon: '🔔' },
   ],
   magasinier: [
-    { to: '/magasinier/dashboard',     label: 'Tableau de bord',  icon: '📊' },
-    { to: '/magasinier/bons-commande', label: 'Bons de commande', icon: '📦' },
-    { to: '/magasinier/reception',     label: 'Réception BL',     icon: '📬' },
-    { to: '/magasinier/bons-sortie',   label: 'Bons de sortie',   icon: '📤' },
-  ],
+  { to: '/magasinier/dashboard',     label: 'Tableau de bord',  icon: '📊' },
+  { to: '/magasinier/bons-commande', label: 'Bons Commandes', icon: '📦' },
+  { to: '/magasinier/reception',     label: 'Réception BL',     icon: '📬' },
+  { to: '/magasinier/bons-sortie',   label: 'Bons de sortie',   icon: '📤' },
+  { to: '/magasinier/alertes',       label: 'Alertes',          icon: '🔔' },
+],
   comptable: [
-    { to: '/comptable/dashboard', label: 'Tableau de bord', icon: '📊' },
-    { to: '/comptable/factures',  label: 'Factures',        icon: '🧾' },
-    { to: '/comptable/cheques',   label: 'Chèques',         icon: '📑' },
-    { to: '/comptable/paiements', label: 'Paiements',       icon: '💰' },
-  ],
+  { to: '/comptable/dashboard', label: 'Tableau de bord', icon: '📊' },
+  { to: '/comptable/bons-commande', label: 'Bons de commande', icon: '📦' },
+  { to: '/comptable/factures', label: 'Factures', icon: '🧾' },
+  { to: '/comptable/cheques', label: 'Chèques', icon: '📑' },
+  { to: '/comptable/historique-paiements', label: 'Paiements', icon: '💰' },
+  { to: '/comptable/alertes', label: 'Alertes', icon: '🔔' },
+]
 }
 
 const ROLE_LABELS = {
@@ -105,19 +110,9 @@ export default function Sidebar() {
       {/* ── Logout ── */}
       <div className="sidebar-footer">
         <button onClick={logout} className="sidebar-logout-btn">
-          <svg
-            width="15"
-            height="15"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path
-              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+          <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <path d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+              strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           Déconnexion
         </button>

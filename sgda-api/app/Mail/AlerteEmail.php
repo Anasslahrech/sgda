@@ -12,8 +12,8 @@ class AlerteEmail extends Mailable
 
     public function __construct(
         public string $titre,
-        public string $message,
-        public string $lien   = '',
+        public string $corps,
+        public string $lien    = '',
         public string $couleur = 'orange',
     ) {}
 
@@ -21,6 +21,12 @@ class AlerteEmail extends Mailable
     {
         return $this
             ->subject('[SGDA] ' . $this->titre)
-            ->view('emails.alerte');
+            ->view('emails.alerte')
+            ->with([                // ✅ passer explicitement les variables
+                'titre'   => $this->titre,
+                'corps'   => $this->corps,
+                'lien'    => $this->lien,
+                'couleur' => $this->couleur,
+            ]);
     }
 }

@@ -1,5 +1,4 @@
 <?php
-// app/Models/BonLivraison.php
 
 namespace App\Models;
 
@@ -28,6 +27,7 @@ class BonLivraison extends Model
         'observations',
         'signature_chauffeur',
         'signature_responsable',
+        'photo_livraison',
     ];
 
     protected $casts = [
@@ -46,7 +46,6 @@ class BonLivraison extends Model
         return $this->belongsTo(User::class, 'recu_par');
     }
 
-    // ✅ AJOUTÉ
     public function bonSortie()
     {
         return $this->hasOne(BonSortie::class, 'bon_livraison_id');

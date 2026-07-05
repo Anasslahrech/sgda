@@ -5,10 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Spatie\Activitylog\Traits\LogsActivity;
+use Spatie\Activitylog\LogOptions;
 
 class BonCommande extends Model
 {
-    use HasFactory;
+    use HasFactory, LogsActivity;
 
     protected $table = 'bons_commande';
 
@@ -17,21 +19,15 @@ class BonCommande extends Model
         'user_id',
         'valide_par',
         'reference',
-        // Infos client/société
         'client_nom',
         'client_adresse',
-        // Fournisseur — relation catalogue
-        'fournisseur_id',        // ✅ clé étrangère vers fournisseurs
-        // Fournisseur — champ texte (synchronisé depuis la relation)
+        'fournisseur_id',
         'fournisseur',
         'adresse_fournisseur',
-        // Financier
         'montant_ht',
         'tva',
         'montant_ttc',
-        // Lignes commande (JSON)
         'lignes',
-        // Logistique
         'statut',
         'date_bc',
         'date_livraison_prevue',
@@ -57,8 +53,30 @@ class BonCommande extends Model
     const STATUT_ANNULE     = 'annule';
     const STATUT_REJETE     = 'rejete';
 
-    // ─── Relations ────────────────────────────────────────────────
+    // ── Activity Log ──────────────────────────────────────────────
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('commandes')                             // ✅ log_name correct
+            ->logOnly(['statut', 'montant_ttc', 'fournisseur', 'reference'])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs()
+            ->setDescriptionForEvent(fn(string $eventName) => match ($eventName) {
+                'created' => "Bon de commande {$this->reference} créé",
+                'updated' => match ($this->statut) {
+                    'valide'     => "Bon de commande {$this->reference} validé",
+                    'rejete'     => "Bon de commande {$this->reference} rejeté",
+                    'en_cours'   => "Bon de commande {$this->reference} en cours",
+                    'livre'      => "Bon de commande {$this->reference} livré",
+                    'annule'     => "Bon de commande {$this->reference} annulé",
+                    default      => "Bon de commande {$this->reference} modifié",
+                },
+                'deleted' => "Bon de commande {$this->reference} supprimé",
+                default   => "Bon de commande {$this->reference} {$eventName}",
+            });
+    }
 
+    // ── Relations ─────────────────────────────────────────────────
     public function demande()
     {
         return $this->belongsTo(DemachandeAchat::class, 'demande_id');
@@ -79,10 +97,6 @@ class BonCommande extends Model
         return $this->belongsTo(User::class, 'valide_par');
     }
 
-    /**
-     * ✅ Relation vers la table fournisseurs (catalogue).
-     * Appelée via ->with('fournisseurRelation') dans le controller.
-     */
     public function fournisseurRelation()
     {
         return $this->belongsTo(Fournisseur::class, 'fournisseur_id');
@@ -108,13 +122,7 @@ class BonCommande extends Model
         return $this->hasMany(Cheque::class, 'bon_commande_id');
     }
 
-    // ─── Génération référence sécurisée ──────────────────────────
-
-    /**
-     * ✅ Utilise la dernière référence de l'année + lockForUpdate()
-     *    au lieu de count() pour éviter les doublons.
-     *    DOIT être appelée dans une DB::transaction().
-     */
+    // ── Génération référence sécurisée ────────────────────────────
     public static function genererReference(): string
     {
         $year   = date('Y');

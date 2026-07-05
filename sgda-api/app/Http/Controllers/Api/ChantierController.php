@@ -18,12 +18,10 @@ class ChantierController extends Controller
     {
         $query = Chantier::query();
 
-        // Filtre optionnel par statut : ?statut=en_cours
         if ($request->filled('statut')) {
             $query->where('statut', $request->statut);
         }
 
-        // Recherche par nom ou code : ?search=CHT
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
@@ -39,8 +37,21 @@ class ChantierController extends Controller
     }
 
     /**
+     * GET /api/chantiers/actifs
+     * Retourne uniquement les chantiers en_cours et suspendu
+     * Utilisé dans les formulaires (BC, demandes) pour exclure les terminés
+     */
+    public function actifs(): JsonResponse
+    {
+        $chantiers = Chantier::where('statut', 'en_cours')
+            ->orderBy('nom')
+            ->get(['id', 'nom', 'code', 'statut', 'localisation']);
+
+        return response()->json($chantiers);
+    }
+
+    /**
      * POST /api/chantiers
-     * Créer un nouveau chantier
      */
     public function store(Request $request): JsonResponse
     {
@@ -48,13 +59,15 @@ class ChantierController extends Controller
             'nom'          => 'required|string|max:255',
             'code'         => 'required|string|max:50|unique:chantiers,code',
             'localisation' => 'nullable|string|max:255',
+            'latitude'     => 'nullable|numeric|between:-90,90',
+            'longitude'    => 'nullable|numeric|between:-180,180',
             'date_debut'   => 'nullable|date',
             'date_fin'     => 'nullable|date|after_or_equal:date_debut',
             'statut'       => ['nullable', Rule::in(['en_cours', 'termine', 'suspendu'])],
         ], [
-            'nom.required'        => 'Le nom du chantier est obligatoire.',
-            'code.required'       => 'Le code du chantier est obligatoire.',
-            'code.unique'         => 'Ce code est déjà utilisé par un autre chantier.',
+            'nom.required'            => 'Le nom du chantier est obligatoire.',
+            'code.required'           => 'Le code du chantier est obligatoire.',
+            'code.unique'             => 'Ce code est déjà utilisé par un autre chantier.',
             'date_fin.after_or_equal' => 'La date de fin doit être après la date de début.',
         ]);
 
@@ -65,7 +78,6 @@ class ChantierController extends Controller
 
     /**
      * GET /api/chantiers/{chantier}
-     * Afficher un chantier
      */
     public function show(Chantier $chantier): JsonResponse
     {
@@ -74,7 +86,6 @@ class ChantierController extends Controller
 
     /**
      * PUT /api/chantiers/{chantier}
-     * Modifier un chantier
      */
     public function update(Request $request, Chantier $chantier): JsonResponse
     {
@@ -83,13 +94,15 @@ class ChantierController extends Controller
             'code'         => ['sometimes', 'required', 'string', 'max:50',
                                Rule::unique('chantiers', 'code')->ignore($chantier->id)],
             'localisation' => 'nullable|string|max:255',
+            'latitude'     => 'nullable|numeric|between:-90,90',
+            'longitude'    => 'nullable|numeric|between:-180,180',
             'date_debut'   => 'nullable|date',
             'date_fin'     => 'nullable|date|after_or_equal:date_debut',
             'statut'       => ['nullable', Rule::in(['en_cours', 'termine', 'suspendu'])],
         ], [
-            'nom.required'        => 'Le nom du chantier est obligatoire.',
-            'code.required'       => 'Le code est obligatoire.',
-            'code.unique'         => 'Ce code est déjà utilisé par un autre chantier.',
+            'nom.required'            => 'Le nom du chantier est obligatoire.',
+            'code.required'           => 'Le code est obligatoire.',
+            'code.unique'             => 'Ce code est déjà utilisé par un autre chantier.',
             'date_fin.after_or_equal' => 'La date de fin doit être après la date de début.',
         ]);
 
@@ -100,7 +113,6 @@ class ChantierController extends Controller
 
     /**
      * DELETE /api/chantiers/{chantier}
-     * Supprimer un chantier
      */
     public function destroy(Chantier $chantier): JsonResponse
     {

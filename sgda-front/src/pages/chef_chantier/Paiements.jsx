@@ -78,14 +78,14 @@ export default function ChefChantierPaiements() {
   const approuver = async p => {
     setProcessing(true)
     try { await api.post(`/paiements/${p.id}/approuver`); load() }
-    catch (err) { alert(err.response?.data?.message || 'Erreur') }
+    catch (err) { toastError('Erreur', err.response?.data?.message || 'Erreur') }
     finally { setProcessing(false) }
   }
 
   const rejeterPaiement = async p => {
     setProcessing(true)
     try { await api.post(`/paiements/${p.id}/rejeter`); load() }
-    catch (err) { alert(err.response?.data?.message || 'Erreur') }
+    catch (err) { toastError('Erreur', err.response?.data?.message || 'Erreur') }
     finally { setProcessing(false) }
   }
 

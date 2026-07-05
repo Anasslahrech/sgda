@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+﻿import { useState, useEffect, useCallback } from 'react'
 import ExportImport from '../../components/UI/ExportImport'
 import { imprimerBonLivraison } from '../../components/BonLivraisonPDF'   // ← votre PDF BL
 import api from '../../api/axios'
@@ -25,6 +25,14 @@ export default function MagasinierReception() {
 
   useEffect(() => { load() }, [load])
 
+  // Polling automatique toutes les 30 secondes
+useEffect(() => {
+  const interval = setInterval(() => {
+    load()
+  }, 30000)
+  return () => clearInterval(interval)
+}, [load])
+
   const filtered = bls.filter(b => {
     const ok1 = !search ||
       b.reference?.toLowerCase().includes(search.toLowerCase()) ||
@@ -41,7 +49,10 @@ export default function MagasinierReception() {
       await api.post(`/bons-livraison/${selected.id}/receptionner`, { observations: obs })
       flash(`✅ BL ${selected.reference} réceptionné avec succès.`)
       setModal(null); setObs(''); load()
-    } catch (e) { alert(e.response?.data?.message || 'Erreur') }
+    } catch (e) {
+      console.log('ERREUR RECEPTION:', JSON.stringify(e.response?.data ?? e.message))
+      alert(e.response?.data?.message || 'Erreur lors de la réception')
+    }
     finally { setProcessing(false) }
   }
 
@@ -142,6 +153,10 @@ export default function MagasinierReception() {
                           style={{fontSize:14}}
                         >🖨️</button>
 
+                        {/* Preuves */}
+                        {b.photo_livraison && <span title="Photo disponible" style={{fontSize:14}}>📷</span>}
+                        {b.signature_responsable && <span title="Signé" style={{fontSize:14}}>✍️</span>}
+
                         {/* Réceptionner */}
                         {b.statut === 'debloque' && (
                           <button
@@ -194,6 +209,28 @@ export default function MagasinierReception() {
                 )}
               </div>
 
+              {selected.photo_livraison && (
+                <div style={{marginTop:16}}>
+                  <p style={{fontSize:12,fontWeight:700,color:"#374151",marginBottom:8}}>Photo de livraison</p>
+                  <img src={selected.photo_livraison} alt="Photo livraison"
+                    style={{width:"100%",maxHeight:280,objectFit:"cover",borderRadius:8,border:"1px solid #e5e7eb"}} />
+                </div>
+              )}
+              {selected.signature_responsable && (
+                <div style={{marginTop:16}}>
+                  <p style={{fontSize:12,fontWeight:700,color:"#374151",marginBottom:8}}>Signature du responsable</p>
+                  <img src={selected.signature_responsable} alt="Signature"
+                    style={{width:"100%",maxHeight:120,objectFit:"contain",borderRadius:8,border:"1px solid #e5e7eb",backgroundColor:"#f9fafb"}} />
+                </div>
+              )}
+              <div style={{display:"flex",gap:8,marginTop:12,flexWrap:"wrap"}}>
+                <span style={{fontSize:11,fontWeight:700,padding:"4px 10px",borderRadius:20,backgroundColor:selected.photo_livraison?"#f0fdf4":"#f3f4f6",color:selected.photo_livraison?"#15803d":"#9ca3af"}}>
+                  {selected.photo_livraison ? "Photo jointe" : "Pas de photo"}
+                </span>
+                <span style={{fontSize:11,fontWeight:700,padding:"4px 10px",borderRadius:20,backgroundColor:selected.signature_responsable?"#f0fdf4":"#f3f4f6",color:selected.signature_responsable?"#15803d":"#9ca3af"}}>
+                  {selected.signature_responsable ? "Signe" : "Non signe"}
+                </span>
+              </div>
               <div className="dialog-foot">
                 <button className="btn-action ghost" onClick={() => setModal(null)}>Fermer</button>
                 <button className="btn-action ghost" onClick={() => imprimerBonLivraison(selected)}>🖨️ Imprimer BL</button>
@@ -248,3 +285,4 @@ export default function MagasinierReception() {
     </div>
   )
 }
+

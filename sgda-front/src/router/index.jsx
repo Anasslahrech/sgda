@@ -9,7 +9,7 @@ import AdminRoles        from '../pages/admin/Roles'
 import AdminAudit        from '../pages/admin/Audit'
 import AdminFournisseurs from '../pages/admin/Fournisseurs'
 import AdminChantiers    from '../pages/admin/Chantiers'
-import AdminAlertes      from '../pages/admin/Alertes'      // ✅ AJOUTÉ
+import AdminAlertes      from '../pages/admin/Alertes'
 
 import ChefDashboard   from '../pages/chef_chantier/Dashboard'
 import ChefDemandes    from '../pages/chef_chantier/Demandes'
@@ -17,25 +17,28 @@ import ChefBonCommande from '../pages/chef_chantier/BonCommande'
 import ChefPaiements   from '../pages/chef_chantier/Paiements'
 import ChefValidation  from '../pages/chef_chantier/Validation'
 import ChefLivraisons  from '../pages/chef_chantier/Livraisons'
+import ChefAffectation from '../pages/chef_chantier/AffectationChantier'
 
 import MagasinierDashboard    from '../pages/magasinier/Dashboard'
 import MagasinierReception    from '../pages/magasinier/Reception'
 import MagasinierBonsCommande from '../pages/magasinier/BonsCommande'
 import BonsSortie             from '../pages/magasinier/BonsSortie'
 
-import ComptableDashboard from '../pages/comptable/Dashboard'
-import ComptableFactures  from '../pages/comptable/Factures'
-import ComptableCheques   from '../pages/comptable/Cheques'
-import ComptablePaiements from '../pages/comptable/Paiements'
+import ComptableDashboard      from '../pages/comptable/Dashboard'
+import ComptableFactures       from '../pages/comptable/Factures'
+import ComptableCheques        from '../pages/comptable/Cheques'
+import ComptableBonsCommande   from '../pages/comptable/BonsCommande'
+import HistoriquePaiements     from '../pages/comptable/HistoriquePaiements' // ← remplace Paiements
+
+// Composant partagé — réexporte pages/admin/Alertes filtré par rôle
+import Alertes from '../pages/chef_chantier/Alertes'
 
 function Unauthorized() {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-3">
-      <p className="text-6xl font-bold text-gray-100">403</p>
-      <p className="text-sm text-gray-400">Accès non autorisé</p>
-      <a href="/login" className="text-sm text-blue-600 hover:underline">
-        Retour à la connexion
-      </a>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+      <p style={{ fontSize: 64, fontWeight: 700, color: '#e5e7eb', margin: 0 }}>403</p>
+      <p style={{ fontSize: 14, color: '#9ca3af' }}>Accès non autorisé</p>
+      <a href="/login" style={{ fontSize: 14, color: '#2563eb' }}>Retour à la connexion</a>
     </div>
   )
 }
@@ -56,12 +59,12 @@ export default function AppRouter() {
             <Route path="/admin/audit"        element={<AdminAudit />} />
             <Route path="/admin/fournisseurs" element={<AdminFournisseurs />} />
             <Route path="/admin/chantiers"    element={<AdminChantiers />} />
-            <Route path="/admin/alertes"      element={<AdminAlertes />} />  {/* ✅ AJOUTÉ */}
+            <Route path="/admin/alertes"      element={<AdminAlertes />} />
           </Route>
         </Route>
 
         {/* ── CHEF CHANTIER ── */}
-        <Route element={<RoleGuard roles={['chef_chantier', 'admin']} />}>
+        <Route element={<RoleGuard roles={['chef_chantier']} />}>
           <Route element={<AppLayout />}>
             <Route path="/chef-chantier/dashboard"     element={<ChefDashboard />} />
             <Route path="/chef-chantier/demandes"      element={<ChefDemandes />} />
@@ -69,26 +72,31 @@ export default function AppRouter() {
             <Route path="/chef-chantier/paiements"     element={<ChefPaiements />} />
             <Route path="/chef-chantier/validation"    element={<ChefValidation />} />
             <Route path="/chef-chantier/livraisons"    element={<ChefLivraisons />} />
+            <Route path="/chef-chantier/chantiers"     element={<ChefAffectation />} />
+            <Route path="/chef-chantier/alertes"       element={<Alertes />} />
           </Route>
         </Route>
 
         {/* ── MAGASINIER ── */}
-        <Route element={<RoleGuard roles={['magasinier', 'admin']} />}>
+        <Route element={<RoleGuard roles={['magasinier']} />}>
           <Route element={<AppLayout />}>
             <Route path="/magasinier/dashboard"     element={<MagasinierDashboard />} />
             <Route path="/magasinier/reception"     element={<MagasinierReception />} />
             <Route path="/magasinier/bons-sortie"   element={<BonsSortie />} />
             <Route path="/magasinier/bons-commande" element={<MagasinierBonsCommande />} />
+            <Route path="/magasinier/alertes"       element={<Alertes />} />
           </Route>
         </Route>
 
         {/* ── COMPTABLE ── */}
-        <Route element={<RoleGuard roles={['comptable', 'admin']} />}>
+        <Route element={<RoleGuard roles={['comptable']} />}>
           <Route element={<AppLayout />}>
-            <Route path="/comptable/dashboard" element={<ComptableDashboard />} />
-            <Route path="/comptable/factures"  element={<ComptableFactures />} />
-            <Route path="/comptable/cheques"   element={<ComptableCheques />} />
-            <Route path="/comptable/paiements" element={<ComptablePaiements />} />
+            <Route path="/comptable/dashboard"            element={<ComptableDashboard />} />
+            <Route path="/comptable/bons-commande"        element={<ComptableBonsCommande />} />
+            <Route path="/comptable/cheques"              element={<ComptableCheques />} />
+            <Route path="/comptable/factures"             element={<ComptableFactures />} />
+            <Route path="/comptable/historique-paiements" element={<HistoriquePaiements />} />
+            <Route path="/comptable/alertes"              element={<Alertes />} />
           </Route>
         </Route>
 

@@ -19,7 +19,15 @@ use App\Http\Controllers\Api\ComptableController;
 use App\Http\Controllers\Api\PaiementController;
 use App\Http\Controllers\Api\FournisseurController;
 use App\Http\Controllers\Api\ChantierController;
-use App\Http\Controllers\Api\AlerteController; // ✅ AJOUTÉ
+use App\Http\Controllers\Api\AlerteController;
+use App\Http\Controllers\Api\PrevisionController;
+use App\Http\Controllers\Api\AnomalieController;
+use App\Http\Controllers\Api\TrackingController;
+use App\Http\Controllers\Api\MLBudgetController;
+use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\VirementController;  // ← NOUVEAU
+
+Route::options('{any}', fn() => response()->json([], 200))->where('any', '.*');
 
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
@@ -27,31 +35,42 @@ Route::prefix('auth')->group(function () {
 
 Route::middleware('auth:sanctum')->group(function () {
 
+    // ── Auth ──────────────────────────────────────────────────
     Route::prefix('auth')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
-        Route::get('/me',      [AuthController::class, 'me']);
+        Route::post('/mobile/push-token', function(\Illuminate\Http\Request $req) {
+            $req->user()->forceFill(['expo_push_token' => $req->token])->save();
+            return response()->json(['ok' => true]);
+        });
+        Route::get('/me', [AuthController::class, 'me']);
     });
 
+    // ── Profile ───────────────────────────────────────────────
+    Route::put('/profile',          [ProfileController::class, 'update']);
+    Route::put('/profile/password', [ProfileController::class, 'changePassword']);
+
+    // ── Dashboard ─────────────────────────────────────────────
     Route::get('/dashboard', [DashboardController::class, 'index']);
 
+    // ── Export / Import ───────────────────────────────────────
     Route::get('/export/template/{type}', [ExportController::class, 'template']);
     Route::get('/export/{type}',          [ExportController::class, 'export']);
     Route::post('/import/{type}',         [ImportController::class, 'import']);
 
-    // ── ADMIN ────────────────────────────────────────────────
+    // ── Admin ─────────────────────────────────────────────────
     Route::middleware('role:admin')->prefix('admin')->group(function () {
         Route::apiResource('users', UserController::class);
         Route::post('users/{user}/assign-role',   [UserController::class, 'assignRole']);
         Route::post('users/{user}/toggle-active', [UserController::class, 'toggleActive']);
         Route::get('roles',                       [UserController::class, 'getRoles']);
         Route::get('permissions',                 [UserController::class, 'getPermissions']);
-        Route::get('audit',                       [AuditController::class, 'index']);
-        Route::get('audit/export',                [AuditController::class, 'export']);
+
+        Route::get('audit/stats',  [AuditController::class, 'stats']);
+        Route::get('audit/export', [AuditController::class, 'export']);
+        Route::get('audit',        [AuditController::class, 'index']);
     });
 
-    // ════════════════════════════════════════════════════════
-    // BONS COMMANDE
-    // ════════════════════════════════════════════════════════
+    // ── Bons de commande ──────────────────────────────────────
     Route::get('bons-commande',               [BonCommandeController::class, 'index']);
     Route::get('bons-commande/{bonCommande}', [BonCommandeController::class, 'show']);
 
@@ -66,9 +85,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('bons-commande/{bonCommande}/rejeter', [BonCommandeController::class, 'rejeter']);
     });
 
-    // ════════════════════════════════════════════════════════
-    // BONS LIVRAISON
-    // ════════════════════════════════════════════════════════
+    // ── Bons de livraison ─────────────────────────────────────
     Route::get('bons-livraison',                [BonLivraisonController::class, 'index']);
     Route::get('bons-livraison/{bonLivraison}', [BonLivraisonController::class, 'show']);
 
@@ -81,41 +98,37 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('bons-livraison/{bonLivraison}/receptionner', [BonLivraisonController::class, 'receptionner']);
     });
 
-    // ════════════════════════════════════════════════════════
-    // BONS SORTIE
-    // ════════════════════════════════════════════════════════
+    // ── Bons de sortie ────────────────────────────────────────
     Route::get('bons-sortie',             [BonSortieController::class, 'index']);
     Route::get('bons-sortie/{bonSortie}', [BonSortieController::class, 'show']);
 
-    // ════════════════════════════════════════════════════════
-    // DEMANDES
-    // ════════════════════════════════════════════════════════
+    // ── Demandes ──────────────────────────────────────────────
     Route::middleware('role:chef_chantier|admin')->group(function () {
         Route::apiResource('demandes', DemachandeController::class);
         Route::post('demandes/{demande}/soumettre', [DemachandeController::class, 'soumettre']);
-        Route::get('demandes-a-valider',            [DemachandeController::class, 'aValider']);
         Route::post('demandes/{demande}/valider',   [DemachandeController::class, 'valider']);
-        Route::post('demandes/{demande}/rejeter',   [DemachandeController::class, 'rejeter']);
     });
 
-    // ════════════════════════════════════════════════════════
-    // FOURNISSEURS
-    // ════════════════════════════════════════════════════════
-    Route::get('fournisseurs',                   [FournisseurController::class, 'index']);
-    Route::post('fournisseurs',                  [FournisseurController::class, 'store']);
-    Route::get('fournisseurs/{fournisseur}',     [FournisseurController::class, 'show']);
-    Route::put('fournisseurs/{fournisseur}',     [FournisseurController::class, 'update']);
-    Route::delete('fournisseurs/{fournisseur}',  [FournisseurController::class, 'destroy']);
+    Route::middleware('role:magasinier|chef_chantier|admin')->group(function () {
+        Route::get('demandes-a-valider',             [DemachandeController::class, 'aValider']);
+        Route::post('demandes/{demande}/rejeter',    [DemachandeController::class, 'rejeter']);
+        Route::post('demandes/{demande}/creer-bc',   [DemachandeController::class, 'creerBC']);
+    });
+
+    // ── Fournisseurs ──────────────────────────────────────────
+    Route::get('fournisseurs',                        [FournisseurController::class, 'index']);
+    Route::post('fournisseurs',                       [FournisseurController::class, 'store']);
+    Route::get('fournisseurs/{fournisseur}',          [FournisseurController::class, 'show']);
+    Route::put('fournisseurs/{fournisseur}',          [FournisseurController::class, 'update']);
+    Route::delete('fournisseurs/{fournisseur}',       [FournisseurController::class, 'destroy']);
     Route::get('fournisseurs/{fournisseur}/articles', [FournisseurController::class, 'articles']);
 
-    // ════════════════════════════════════════════════════════
-    // CHANTIERS
-    // ════════════════════════════════════════════════════════
+    // ── Chantiers ─────────────────────────────────────────────
+    Route::get('chantiers/actifs', [ChantierController::class, 'actifs']);
     Route::apiResource('chantiers', ChantierController::class);
 
-    // ════════════════════════════════════════════════════════
-    // PAIEMENTS
-    // ════════════════════════════════════════════════════════
+    // ── Paiements — GET historique (lecture seule pour comptable)
+    //    Les créations passent par POST comptable/bons-commande/{id}/especes|virement|cheque ──
     Route::get('paiements',                       [PaiementController::class, 'index']);
     Route::post('paiements',                      [PaiementController::class, 'store']);
     Route::get('paiements/{paiement}',            [PaiementController::class, 'show']);
@@ -123,27 +136,38 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('paiements/{paiement}/approuver', [PaiementController::class, 'approuver']);
     Route::post('paiements/{paiement}/rejeter',   [PaiementController::class, 'rejeterPaiement']);
 
-    // ════════════════════════════════════════════════════════
-    // COMPTABLE
-    // ════════════════════════════════════════════════════════
+    // ── Comptable ─────────────────────────────────────────────
     Route::middleware('role:comptable|admin')->group(function () {
+
+        // Bons de commande vue comptable (filtre statut=valide)
         Route::get('comptable/bons-commande',                       [ComptableController::class, 'bonsCommande']);
-        Route::post('comptable/bons-commande/{bonCommande}/cheque', [ComptableController::class, 'emettreChecque']);
+        Route::post('comptable/bons-commande/{bonCommande}/cheque',    [ComptableController::class, 'emettreChecque']);
+        Route::post('comptable/bons-commande/{bonCommande}/especes',   [ComptableController::class, 'emettreEspeces']);
+        Route::post('comptable/bons-commande/{bonCommande}/virement',  [ComptableController::class, 'emettreVirement']);
         Route::post('comptable/cheques/{cheque}/encaisser',         [ComptableController::class, 'encaisserCheque']);
 
+        // Factures
         Route::get('factures',                          [FactureController::class, 'index']);
         Route::get('factures/{facture}',                [FactureController::class, 'show']);
         Route::post('factures/{facture}/marquer-payee', [FactureController::class, 'marquerPayee']);
 
+        // Chèques
         Route::get('cheques',          [ChequeController::class, 'index']);
         Route::get('cheques/{cheque}', [ChequeController::class, 'show']);
 
+        // Stats dashboard comptable
         Route::get('comptable/stats', [DashboardController::class, 'comptableStats']);
+
+        // ── Virements — bénéficiaires + historique ────────────
+        Route::prefix('virements')->group(function () {
+            Route::get('/beneficiaires',                          [VirementController::class, 'beneficiaires']);
+            Route::post('/beneficiaires',                         [VirementController::class, 'ajouterBeneficiaire']);
+            Route::delete('/beneficiaires/{beneficiaire}',        [VirementController::class, 'supprimerBeneficiaire']);
+            Route::get('/historique',                             [VirementController::class, 'historique']);
+        });
     });
 
-    // ════════════════════════════════════════════════════════
-    // STATS
-    // ════════════════════════════════════════════════════════
+    // ── Stats ─────────────────────────────────────────────────
     Route::prefix('stats')->group(function () {
         Route::get('/admin',         [StatsController::class, 'admin']);
         Route::get('/chef-chantier', [StatsController::class, 'chefChantier']);
@@ -151,21 +175,40 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/comptable',     [StatsController::class, 'comptable']);
     });
 
-    // ════════════════════════════════════════════════════════
-    // NOTIFICATIONS
-    // ════════════════════════════════════════════════════════
+    // ── ML / Prévisions ───────────────────────────────────────
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/prevision', [PrevisionController::class, 'index']);
+        Route::get('/anomalies', [AnomalieController::class, 'index']);
+    });
+
+    // ── Notifications ─────────────────────────────────────────
     Route::get('/notifications',                      [NotificationController::class, 'index']);
     Route::post('/notifications/read-all',            [NotificationController::class, 'markAllRead']);
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
     Route::delete('/notifications/{notification}',    [NotificationController::class, 'destroy']);
     Route::delete('/notifications',                   [NotificationController::class, 'destroyAll']);
 
-    // ════════════════════════════════════════════════════════
-    // ALERTES ✅ AJOUTÉ
-    // ════════════════════════════════════════════════════════
-    Route::middleware('role:admin')->prefix('alertes')->group(function () {
+    // ── Alertes ───────────────────────────────────────────────
+    Route::middleware('role:admin|chef_chantier|magasinier|comptable')->prefix('alertes')->group(function () {
         Route::get('/',             [AlerteController::class, 'index']);
         Route::put('/{config}',     [AlerteController::class, 'update']);
         Route::post('/test/{type}', [AlerteController::class, 'test']);
+    });
+
+    // ── Tracking GPS ──────────────────────────────────────────
+    Route::prefix('tracking')->group(function () {
+        Route::get('/mes-livraisons',                       [TrackingController::class, 'mesBonsLivraison']);
+        Route::post('/livraisons/{bonLivraison}/position',  [TrackingController::class, 'updatePosition']);
+        Route::post('/livraisons/{bonLivraison}/statut',    [TrackingController::class, 'updateStatut']);
+        Route::post('/livraisons/{bonLivraison}/signature', [TrackingController::class, 'uploadSignature']);
+        Route::post('/livraisons/{bonLivraison}/photo',     [TrackingController::class, 'uploadPhoto']);
+        Route::get('/livraisons/{bonLivraison}/historique', [TrackingController::class, 'historique']);
+    });
+
+    // ── ML Budget ─────────────────────────────────────────────
+    Route::prefix('ml')->group(function () {
+        Route::get('/budget/health',               [MLBudgetController::class, 'health']);
+        Route::post('/budget/predire',             [MLBudgetController::class, 'predireBudget']);
+        Route::post('/budget/demande/{demandeId}', [MLBudgetController::class, 'predireDepuisDemande']);
     });
 });

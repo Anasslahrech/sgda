@@ -2,9 +2,12 @@
 import { useState, useEffect, useCallback } from 'react'
 import ExportImport from '../../components/UI/ExportImport'
 import api from '../../api/axios'
+import { emitComptableRefresh } from '../../utils/dashboardEvents'
 
-const F_CLS = { en_attente:'badge-amber', payee:'badge-green', en_retard:'badge-red' }
-const F_LBL = { en_attente:'En attente', payee:'Payée', en_retard:'En retard' }
+const fmtDate = v => { try { return v ? new Date(v).toLocaleDateString('fr-FR') : '—' } catch { return '—' } }
+
+const F_CLS = { en_attente: 'badge-amber', payee: 'badge-green' }
+const F_LBL = { en_attente: 'En attente', payee: 'Payée' }
 
 export default function ComptableFactures() {
   const [factures, setFactures] = useState([])
@@ -31,8 +34,8 @@ export default function ComptableFactures() {
   const openView = fc => { setSelected(fc); setModal('view') }
 
   const marquerPayee = async fc => {
-    try { await api.post(`/factures/${fc.id}/marquer-payee`); load() }
-    catch (e) { alert(e.response?.data?.message || 'Erreur') }
+    try { await api.post(`/factures/${fc.id}/marquer-payee`); load(); emitComptableRefresh() }
+    catch (e) { console.error(e) }
   }
 
   const totalImpaye = filtered.filter(f => f.statut !== 'payee').reduce((s, f) => s + Number(f.montant_ttc || 0), 0)
@@ -46,7 +49,7 @@ export default function ComptableFactures() {
             {filtered.filter(f => f.statut !== 'payee').length} impayée(s) · {totalImpaye.toLocaleString('fr-FR')} MAD restant
           </p>
         </div>
-        {/* ✅ Pas de bouton "Nouvelle facture" — générées automatiquement via les chèques */}
+        {/* Pas de bouton "Nouvelle facture" — générées automatiquement via les paiements */}
       </div>
 
       <ExportImport type="factures" label="Factures" />
@@ -91,11 +94,13 @@ export default function ComptableFactures() {
                     <td><strong>{fc.fournisseur}</strong></td>
                     <td>{Number(fc.montant_ht).toLocaleString('fr-FR')} MAD</td>
                     <td><strong>{Number(fc.montant_ttc).toLocaleString('fr-FR')} MAD</strong></td>
-                    <td><span className={`badge ${F_CLS[fc.statut]}`}>{F_LBL[fc.statut]}</span></td>
-                    <td>{fc.date_facture || '—'}</td>
-                    <td className={fc.statut !== 'payee' && fc.date_echeance && new Date(fc.date_echeance) < new Date() ? 'text-red' : ''}>
-                      {fc.date_echeance || '—'}
+                    <td>
+                      <span className={`badge ${F_CLS[fc.statut] ?? 'badge-amber'}`}>
+                        {F_LBL[fc.statut] ?? fc.statut}
+                      </span>
                     </td>
+                    <td>{fmtDate(fc.date_facture)}</td>
+                    <td>{fmtDate(fc.date_echeance)}</td>
                     <td>
                       <div className="row-actions">
                         <button className="ic-btn" onClick={() => openView(fc)}>👁</button>
@@ -123,14 +128,14 @@ export default function ComptableFactures() {
             <div className="dialog-body">
               <div className="detail-list">
                 {[
-                  ['Fournisseur',  selected.fournisseur],
-                  ['Montant HT',   Number(selected.montant_ht).toLocaleString('fr-FR') + ' MAD'],
-                  ['TVA',          selected.tva + '%'],
-                  ['Montant TTC',  Number(selected.montant_ttc).toLocaleString('fr-FR') + ' MAD'],
-                  ['Statut',       <span className={`badge ${F_CLS[selected.statut]}`}>{F_LBL[selected.statut]}</span>],
-                  ['Date',         selected.date_facture || '—'],
-                  ['Échéance',     selected.date_echeance || '—'],
-                  ['Paiement',     selected.date_paiement || '—'],
+                  ['Fournisseur', selected.fournisseur],
+                  ['Montant HT',  Number(selected.montant_ht).toLocaleString('fr-FR') + ' MAD'],
+                  ['TVA',         selected.tva + '%'],
+                  ['Montant TTC', Number(selected.montant_ttc).toLocaleString('fr-FR') + ' MAD'],
+                  ['Statut',      <span className={`badge ${F_CLS[selected.statut] ?? 'badge-amber'}`}>{F_LBL[selected.statut] ?? selected.statut}</span>],
+                  ['Date',        fmtDate(selected.date_facture)],
+                  ['Échéance',    fmtDate(selected.date_echeance)],
+                  ['Paiement',    fmtDate(selected.date_paiement)],
                 ].map(([k, v], i) => (
                   <div key={i} className="detail-row"><span>{k}</span><strong>{v}</strong></div>
                 ))}

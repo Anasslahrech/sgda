@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "sgda-mobile-v3",
+    "slug": "sgda-mobile-v3",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sgda.mobile"
+    },
+    "android": {
+      "package": "com.sgda.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "SGDA a besoin de votre position pour le tracking de livraison."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7c6c5bec-8c0b-4320-9fa8-27972f53fe39"
+      }
+    }
+  }
+}

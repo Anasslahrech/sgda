@@ -1,5 +1,4 @@
 <?php
-// app/Models/Facture.php
 
 namespace App\Models;
 

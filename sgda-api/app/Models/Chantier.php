@@ -12,7 +12,7 @@ class Chantier extends Model
     protected $fillable = [
         'nom',
         'code',
-        'localisation',
+        'localisation', 'latitude', 'longitude',
         'date_debut',
         'date_fin',
         'statut',

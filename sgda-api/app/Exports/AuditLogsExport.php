@@ -1,5 +1,4 @@
 <?php
-// app/Exports/AuditLogsExport.php
 
 namespace App\Exports;
 

@@ -18,20 +18,20 @@ return Application::configure(basePath: dirname(__DIR__))
 
     ->withMiddleware(function (Middleware $middleware) {
 
-        // Sanctum API Authentication
+        // CorsMiddleware global en tout premier (intercepte OPTIONS avant ngrok)
+        $middleware->prepend(\App\Http\Middleware\CorsMiddleware::class);
+
         $middleware->api(prepend: [
+            \Illuminate\Http\Middleware\HandleCors::class,
             EnsureFrontendRequestsAreStateful::class,
         ]);
 
-        // Désactiver CSRF pour API
         $middleware->validateCsrfTokens(except: [
             'api/*',
         ]);
 
-        // Empêcher la redirection HTML vers login
         $middleware->redirectGuestsTo(fn() => null);
 
-        // Middlewares personnalisés
         $middleware->alias([
             'role'       => \App\Http\Middleware\CheckRole::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
@@ -43,7 +43,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (AuthenticationException $e, Request $request) {
 
             if ($request->is('api/*') || $request->expectsJson()) {
-
                 return response()->json([
                     'message' => 'Non authentifié.',
                 ], 401);

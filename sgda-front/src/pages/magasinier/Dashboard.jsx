@@ -81,7 +81,7 @@ export default function MagasinierDashboard() {
       flash(`✅ BC ${b.reference} validé ! Le comptable peut maintenant émettre un chèque.`)
       loadBcs(); loadStats()
       setModal(null)
-    } catch (e) { alert(e.response?.data?.message || 'Erreur') }
+    } catch (e) { toastError('Erreur', e.response?.data?.message || 'Erreur') }
     finally { setProcessing(false) }
   }
 
@@ -93,7 +93,7 @@ export default function MagasinierDashboard() {
       flash(`❌ BC ${selected.reference} rejeté.`)
       setModal(null); setMotif('')
       loadBcs(); loadStats()
-    } catch (e) { alert(e.response?.data?.message || 'Erreur') }
+    } catch (e) { toastError('Erreur', e.response?.data?.message || 'Erreur') }
     finally { setProcessing(false) }
   }
 

@@ -1,0 +1,1 @@
+<?php Spatie\Permission\Models\Role::firstOrCreate(["name"=>"livreur","guard_name"=>"sanctum"]); $u = App\Models\User::where("email","livreur@test.com")->first(); $u->assignRole("livreur"); echo $u->email;

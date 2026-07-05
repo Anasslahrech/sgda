@@ -1,5 +1,4 @@
 <?php
-// app/Http/Controllers/Api/PaiementController.php
 
 namespace App\Http\Controllers\Api;
 
@@ -13,11 +12,26 @@ class PaiementController extends Controller
     public function index(Request $request)
     {
         $user  = $request->user();
-        $query = Paiement::with('bonCommande', 'createur', 'approbateur');
+        $query = Paiement::with('bonCommande', 'createur', 'approbateur', 'cheque');
 
         // Le chef chantier ne voit que ses propres paiements
         if ($user->hasRole('chef_chantier')) {
             $query->where('user_id', $user->id);
+        }
+
+        // Filtres optionnels depuis HistoriquePaiements
+        if ($request->type_paiement) {
+            $query->where('type_paiement', $request->type_paiement);
+        }
+        if ($request->statut) {
+            $query->where('statut', $request->statut);
+        }
+
+        // Retourner TOUS les paiements pour le comptable (pas de pagination pour l'historique)
+        if ($user->hasRole('comptable') || $user->hasRole('admin')) {
+            return response()->json(
+                $query->orderBy('id', 'desc')->get()
+            );
         }
 
         return response()->json($query->latest()->paginate(15));

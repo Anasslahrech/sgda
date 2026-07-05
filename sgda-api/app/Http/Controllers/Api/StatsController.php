@@ -1,5 +1,4 @@
 <?php
-// app/Http/Controllers/Api/StatsController.php
 
 namespace App\Http\Controllers\Api;
 
@@ -18,61 +17,64 @@ class StatsController extends Controller
 {
     // ── ADMIN ────────────────────────────────────────────────
     public function admin(Request $request)
-    {
-        $year = $request->get('year', now()->year);
+{
+    $year = $request->get('year', now()->year);
 
-        $demandesMensuelles = $this->mensuel('demandes_achat', $year);
+    $demandesMensuelles = $this->mensuel('demandes_achat', $year);
 
-        $montantMensuel = DB::table('bons_commande')
-            ->select(DB::raw('MONTH(created_at) as mois'), DB::raw('SUM(montant_ttc) as total'))
-            ->whereYear('created_at', $year)
-            ->groupBy('mois')->orderBy('mois')->get()->keyBy('mois');
+    $montantMensuel = DB::table('bons_commande')
+        ->select(DB::raw('MONTH(created_at) as mois'), DB::raw('SUM(montant_ttc) as total'))
+        ->whereYear('created_at', $year)
+        ->groupBy('mois')->orderBy('mois')->get()->keyBy('mois');
 
-        $statutsDemandes = DemachandeAchat::select('statut', DB::raw('count(*) as total'))
-            ->groupBy('statut')->get();
+    $statutsDemandes = DemachandeAchat::whereYear('created_at', $year)
+        ->select('statut', DB::raw('count(*) as total'))
+        ->groupBy('statut')->get();
 
-        $usersParRole = DB::table('model_has_roles')
-            ->join('roles', 'model_has_roles.role_id', '=', 'roles.id')
-            ->select('roles.name as role', DB::raw('count(*) as total'))
-            ->where('model_has_roles.model_type', 'App\\Models\\User')
-            ->groupBy('roles.name')->get();
+    $usersParRole = DB::table('model_has_roles')
+        ->join('roles', 'model_has_roles.role_id', '=', 'roles.id')
+        ->select('roles.name as role', DB::raw('count(*) as total'))
+        ->where('model_has_roles.model_type', 'App\\Models\\User')
+        ->groupBy('roles.name')->get();
 
-        $topFournisseurs = BonCommande::select('fournisseur', DB::raw('SUM(montant_ttc) as total'), DB::raw('count(*) as nb'))
-            ->groupBy('fournisseur')->orderByDesc('total')->limit(5)->get();
+    $topFournisseurs = BonCommande::whereYear('created_at', $year)
+        ->select('fournisseur', DB::raw('SUM(montant_ttc) as total'), DB::raw('count(*) as nb'))
+        ->groupBy('fournisseur')->orderByDesc('total')->limit(5)->get();
 
-        $statutsBL = BonLivraison::select('statut', DB::raw('count(*) as total'))
-            ->groupBy('statut')->get();
+    $statutsBL = BonLivraison::whereYear('created_at', $year)
+        ->select('statut', DB::raw('count(*) as total'))
+        ->groupBy('statut')->get();
 
-        $kpis = [
-            'total_demandes'    => DemachandeAchat::count(),
-            'demandes_validees' => DemachandeAchat::where('statut', 'valide')->count(),
-            'total_commandes'   => BonCommande::count(),
-            'montant_total'     => BonCommande::sum('montant_ttc'),
-            'factures_impayees' => Facture::where('statut', 'en_attente')->count(),
-            'montant_impaye'    => Facture::where('statut', 'en_attente')->sum('montant_ttc'),
-            'total_users'       => User::count(),
-            'cheques_en_attente'=> Cheque::where('statut', 'en_attente')->count(),
-        ];
+    $kpis = [
+        'total_demandes'    => DemachandeAchat::whereYear('created_at', $year)->count(),
+        'demandes_validees' => DemachandeAchat::whereYear('created_at', $year)->where('statut', 'valide')->count(),
+        'total_commandes'   => BonCommande::whereYear('created_at', $year)->count(),
+        'montant_total'     => BonCommande::whereYear('created_at', $year)->sum('montant_ttc'),
+        'factures_impayees' => Facture::whereYear('created_at', $year)->where('statut', 'en_attente')->count(),
+        'montant_impaye'    => Facture::whereYear('created_at', $year)->where('statut', 'en_attente')->sum('montant_ttc'),
+        'total_users'       => User::count(),   // pas d'année, c'est un total global voulu
+        'cheques_en_attente'=> Cheque::whereYear('created_at', $year)->where('statut', 'en_attente')->count(),
+    ];
 
-        $mois_labels   = ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
-        $demandes_data = [];
-        $montants_data = [];
-        for ($m = 1; $m <= 12; $m++) {
-            $demandes_data[] = $demandesMensuelles->get($m)->total ?? 0;
-            $montants_data[] = round($montantMensuel->get($m)->total ?? 0, 2);
-        }
-
-        return response()->json([
-            'kpis'             => $kpis,
-            'mois_labels'      => $mois_labels,
-            'demandes_data'    => $demandes_data,
-            'montants_data'    => $montants_data,
-            'statuts_demandes' => $statutsDemandes,
-            'users_par_role'   => $usersParRole,
-            'top_fournisseurs' => $topFournisseurs,
-            'statuts_bl'       => $statutsBL,
-        ]);
+    $mois_labels   = ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
+    $demandes_data = [];
+    $montants_data = [];
+    for ($m = 1; $m <= 12; $m++) {
+        $demandes_data[] = $demandesMensuelles->get($m)->total ?? 0;
+        $montants_data[] = round($montantMensuel->get($m)->total ?? 0, 2);
     }
+
+    return response()->json([
+        'kpis'             => $kpis,
+        'mois_labels'      => $mois_labels,
+        'demandes_data'    => $demandes_data,
+        'montants_data'    => $montants_data,
+        'statuts_demandes' => $statutsDemandes,
+        'users_par_role'   => $usersParRole,
+        'top_fournisseurs' => $topFournisseurs,
+        'statuts_bl'       => $statutsBL,
+    ]);
+}
 
     // ── CHEF CHANTIER : fusion acheteur + responsable ────────
     public function chefChantier(Request $request)
@@ -202,56 +204,60 @@ class StatsController extends Controller
 
     // ── COMPTABLE ────────────────────────────────────────────
     public function comptable(Request $request)
-    {
-        $year = $request->get('year', now()->year);
+{
+    $year = $request->get('year', now()->year);
 
-        $facturesMois = DB::table('factures')
-            ->select(DB::raw('MONTH(created_at) as mois'), 'statut', DB::raw('SUM(montant_ttc) as total'))
-            ->whereYear('created_at', $year)
-            ->groupBy('mois', 'statut')->get();
+    $facturesMois = DB::table('factures')
+        ->select(DB::raw('MONTH(created_at) as mois'), 'statut', DB::raw('SUM(montant_ttc) as total'))
+        ->whereYear('created_at', $year)
+        ->groupBy('mois', 'statut')->get();
 
-        $payees_data   = array_fill(1, 12, 0);
-        $impayees_data = array_fill(1, 12, 0);
-        foreach ($facturesMois as $row) {
-            if ($row->statut === 'payee')      $payees_data[$row->mois]   = round($row->total, 2);
-            if ($row->statut === 'en_attente') $impayees_data[$row->mois] = round($row->total, 2);
-        }
-
-        $chequesMois = DB::table('cheques')
-            ->select(DB::raw('MONTH(created_at) as mois'), DB::raw('SUM(montant) as total'), DB::raw('count(*) as nb'))
-            ->whereYear('created_at', $year)
-            ->groupBy('mois')->get()->keyBy('mois');
-
-        $cheques_data = [];
-        for ($m = 1; $m <= 12; $m++) {
-            $cheques_data[] = round($chequesMois->get($m)->total ?? 0, 2);
-        }
-
-        $typesPaiements = Paiement::select('type_paiement', DB::raw('count(*) as total'), DB::raw('SUM(montant) as montant'))
-            ->groupBy('type_paiement')->get();
-
-        $statutsCheques = Cheque::select('statut', DB::raw('count(*) as total'), DB::raw('SUM(montant) as montant'))
-            ->groupBy('statut')->get();
-
-        $kpis = [
-            'factures_total'    => Facture::count(),
-            'factures_payees'   => Facture::where('statut', 'payee')->count(),
-            'montant_encaisse'  => Facture::where('statut', 'payee')->sum('montant_ttc'),
-            'montant_impaye'    => Facture::where('statut', 'en_attente')->sum('montant_ttc'),
-            'cheques_en_attente'=> Cheque::where('statut', 'en_attente')->count(),
-            'montant_cheques'   => Cheque::where('statut', 'en_attente')->sum('montant'),
-        ];
-
-        return response()->json([
-            'kpis'            => $kpis,
-            'mois_labels'     => ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'],
-            'payees_data'     => array_values($payees_data),
-            'impayees_data'   => array_values($impayees_data),
-            'cheques_data'    => $cheques_data,
-            'types_paiements' => $typesPaiements,
-            'statuts_cheques' => $statutsCheques,
-        ]);
+    $payees_data   = array_fill(1, 12, 0);
+    $impayees_data = array_fill(1, 12, 0);
+    foreach ($facturesMois as $row) {
+        if ($row->statut === 'payee')      $payees_data[$row->mois]   = round($row->total, 2);
+        if ($row->statut === 'en_attente') $impayees_data[$row->mois] = round($row->total, 2);
     }
+
+    $chequesMois = DB::table('cheques')
+        ->select(DB::raw('MONTH(created_at) as mois'), DB::raw('SUM(montant) as total'), DB::raw('count(*) as nb'))
+        ->whereYear('created_at', $year)
+        ->groupBy('mois')->get()->keyBy('mois');
+
+    $cheques_data = [];
+    for ($m = 1; $m <= 12; $m++) {
+        $cheques_data[] = round($chequesMois->get($m)->total ?? 0, 2);
+    }
+
+    // ── Filtrés par année ──
+    $typesPaiements = Paiement::whereYear('created_at', $year)
+        ->select('type_paiement', DB::raw('count(*) as total'), DB::raw('SUM(montant) as montant'))
+        ->groupBy('type_paiement')->get();
+
+    $statutsCheques = Cheque::whereYear('created_at', $year)
+        ->select('statut', DB::raw('count(*) as total'), DB::raw('SUM(montant) as montant'))
+        ->groupBy('statut')->get();
+
+    // ── KPIs filtrés par année ──
+    $kpis = [
+        'factures_total'    => Facture::whereYear('created_at', $year)->count(),
+        'factures_payees'   => Facture::whereYear('created_at', $year)->where('statut', 'payee')->count(),
+        'montant_encaisse'  => Facture::whereYear('created_at', $year)->where('statut', 'payee')->sum('montant_ttc'),
+        'montant_impaye'    => Facture::whereYear('created_at', $year)->where('statut', 'en_attente')->sum('montant_ttc'),
+        'cheques_en_attente'=> Cheque::whereYear('created_at', $year)->where('statut', 'en_attente')->count(),
+        'montant_cheques'   => Cheque::whereYear('created_at', $year)->where('statut', 'en_attente')->sum('montant'),
+    ];
+
+    return response()->json([
+        'kpis'            => $kpis,
+        'mois_labels'     => ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'],
+        'payees_data'     => array_values($payees_data),
+        'impayees_data'   => array_values($impayees_data),
+        'cheques_data'    => $cheques_data,
+        'types_paiements' => $typesPaiements,
+        'statuts_cheques' => $statutsCheques,
+    ]);
+}
 
     // ── Helper ───────────────────────────────────────────────
     private function mensuel(string $table, int $year, ?string $col = null, ?int $val = null)

@@ -8,9 +8,6 @@ use Illuminate\Support\Facades\Auth;
 
 class AuthController extends Controller
 {
-    /**
-     * Connexion — retourne le Bearer token + infos utilisateur
-     */
     public function login(Request $request)
     {
         $request->validate([
@@ -18,7 +15,6 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        // Vérifier les identifiants ET que le compte est actif
         if (!Auth::attempt([
             'email'     => $request->email,
             'password'  => $request->password,
@@ -39,15 +35,13 @@ class AuthController extends Controller
                 'name'        => $user->name,
                 'email'       => $user->email,
                 'is_active'   => $user->is_active,
-                'roles'       => $user->getRoleNames(),
+                'role'        => $user->getRoleNames()->first() ?? '', // ✅ Pour Android
+                'roles'       => $user->getRoleNames(),                // ✅ Pour React
                 'permissions' => $user->getAllPermissions()->pluck('name'),
             ],
         ]);
     }
 
-    /**
-     * Déconnexion — révoque le token courant
-     */
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();
@@ -57,9 +51,6 @@ class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Profil courant (utilisé pour vérifier le token au démarrage du SPA)
-     */
     public function me(Request $request)
     {
         $user = $request->user();
@@ -69,7 +60,8 @@ class AuthController extends Controller
             'name'        => $user->name,
             'email'       => $user->email,
             'is_active'   => $user->is_active,
-            'roles'       => $user->getRoleNames(),
+            'role'        => $user->getRoleNames()->first() ?? '', // ✅ Pour Android
+            'roles'       => $user->getRoleNames(),                // ✅ Pour React
             'permissions' => $user->getAllPermissions()->pluck('name'),
         ]);
     }

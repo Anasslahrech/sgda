@@ -1,251 +1,500 @@
-import { useEffect, useState } from 'react'
+// src/pages/comptable/Dashboard.jsx
+import { useEffect, useState, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  AreaChart, Area, BarChart, Bar,
+  PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  ResponsiveContainer,
+} from 'recharts'
 import api from '../../api/axios'
+import { COMPTABLE_REFRESH_EVENT } from '../../utils/dashboardEvents'
 
-const STATUS = {
-  en_attente: { label: 'En attente', bg: '#fffbeb', color: '#92400e', border: '#fde68a' },
-  partiel:    { label: 'Partiel',    bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
-  regle:      { label: 'Réglé',      bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' },
+// ── Palette ────────────────────────────────────────────────────
+const C = {
+  green:  '#16a34a',
+  greenL: '#dcfce7',
+  amber:  '#d97706',
+  amberL: '#fef9c3',
+  red:    '#dc2626',
+  redL:   '#fee2e2',
+  blue:   '#2563eb',
+  blueL:  '#dbeafe',
+  gray:   '#6b7280',
+  grayL:  '#f3f4f6',
 }
 
-const KPI = {
-  amber:  { bg: '#fffbeb', val: '#92400e', sub: '#d97706', border: '#fde68a' },
-  red:    { bg: '#fef2f2', val: '#b91c1c', sub: '#dc2626', border: '#fecaca' },
-  green:  { bg: '#f0fdf4', val: '#15803d', sub: '#16a34a', border: '#bbf7d0' },
-  blue:   { bg: '#eff6ff', val: '#1d4ed8', sub: '#2563eb', border: '#bfdbfe' },
-}
+const MOIS = ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc']
 
-function Badge({ statut }) {
-  const s = STATUS[statut] ?? { label: statut, bg: '#f8fafc', color: '#475569', border: '#e2e8f0' }
+// ── Helpers ────────────────────────────────────────────────────
+const fmt    = (v) => Number(v || 0).toLocaleString('fr-FR')
+const fmtK   = (v) => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : fmt(v)
+const fmtMAD = (v) => `${fmt(v)} MAD`
+
+// ── Composants UI ──────────────────────────────────────────────
+function KpiCard({ label, value, sub, bg, color, border, icon, onClick }) {
   return (
-    <span style={{
-      fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em',
-      padding: '3px 9px', borderRadius: 99,
-      background: s.bg, color: s.color, border: `1px solid ${s.border}`,
-    }}>{s.label}</span>
-  )
-}
-
-function Kpi({ label, value, sub, color, icon }) {
-  const c = KPI[color]
-  return (
-    <div style={{
-      background: c.bg, border: `1px solid ${c.border}`,
-      borderRadius: 12, padding: '12px 16px',
-      display: 'flex', alignItems: 'center', gap: 12,
-    }}>
+    <div
+      onClick={onClick}
+      style={{
+        background: bg, border: `1px solid ${border}`,
+        borderRadius: 12, padding: '12px 16px',
+        display: 'flex', alignItems: 'center', gap: 12,
+        cursor: onClick ? 'pointer' : 'default',
+        transition: 'transform .1s, box-shadow .1s',
+      }}
+      onMouseEnter={e => { if (onClick) { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,.08)' } }}
+      onMouseLeave={e => { if (onClick) { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = '' } }}
+    >
       <div style={{
-        width: 38, height: 38, borderRadius: 10,
-        background: '#fff', border: `1px solid ${c.border}`,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-      }}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-          stroke={c.val} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d={icon} />
-        </svg>
-      </div>
+        width: 40, height: 40, borderRadius: 10,
+        background: '#fff', border: `1px solid ${border}`,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: 18, flexShrink: 0,
+      }}>{icon}</div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <p style={{ fontSize: 10, fontWeight: 600, color: c.sub, textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 2 }}>{label}</p>
-        <p style={{ fontSize: 24, fontWeight: 800, color: c.val, letterSpacing: '-.05em', lineHeight: 1 }}>{value ?? '—'}</p>
-        {sub && <p style={{ fontSize: 10, color: c.sub, marginTop: 3 }}>{sub}</p>}
+        <p style={{ fontSize: 10, fontWeight: 600, color, textTransform: 'uppercase', letterSpacing: '.06em', margin: 0 }}>{label}</p>
+        <p style={{ fontSize: 22, fontWeight: 800, color, letterSpacing: '-.04em', lineHeight: 1.1, margin: '2px 0 0' }}>{value ?? '—'}</p>
+        {sub && <p style={{ fontSize: 10, color, opacity: .7, margin: '2px 0 0' }}>{sub}</p>}
       </div>
     </div>
   )
 }
 
-function Card({ title, count, children }) {
+function SectionCard({ title, badge, children, style = {}, onClick }) {
   return (
     <div style={{
-      background: '#fff', border: '1px solid var(--border)',
-      borderRadius: 12, display: 'flex', flexDirection: 'column', overflow: 'hidden',
+      background: '#fff', border: '1px solid #e5e7eb',
+      borderRadius: 12, display: 'flex', flexDirection: 'column',
+      overflow: 'hidden', ...style,
     }}>
-      <div style={{
-        padding: '11px 16px', borderBottom: '1px solid var(--border-light)',
-        background: 'var(--green-pale)', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      }}>
-        <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-1)' }}>{title}</p>
-        {count !== undefined && (
-          <span style={{ fontSize: 10, color: 'var(--text-3)' }}>{count} élément(s)</span>
+      <div
+        onClick={onClick}
+        style={{
+          padding: '10px 16px', borderBottom: '1px solid #f3f4f6',
+          background: '#f0fdf4', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          flexShrink: 0, cursor: onClick ? 'pointer' : 'default',
+        }}
+      >
+        <p style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', margin: 0 }}>
+          {title}{onClick && <span style={{ fontSize: 10, color: '#16a34a', marginLeft: 6 }}>↗</span>}
+        </p>
+        {badge !== undefined && (
+          <span style={{ fontSize: 10, color: '#6b7280', background: '#fff', padding: '2px 8px', borderRadius: 6, border: '1px solid #e5e7eb' }}>
+            {badge}
+          </span>
         )}
       </div>
-      <div style={{ flex: 1, overflowY: 'auto' }}>{children}</div>
+      <div style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
+        {children}
+      </div>
     </div>
   )
 }
 
-function EmptyRow({ msg }) {
+// Tooltip personnalisé pour recharts
+function CustomTooltip({ active, payload, label, suffix = 'MAD' }) {
+  if (!active || !payload?.length) return null
   return (
-    <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-4)', fontSize: 12 }}>{msg}</div>
-  )
-}
-
-function BarList({ items, colorMap, labelMap }) {
-  const max = Math.max(...items.map(x => x.total), 1)
-  if (!items.length) return <p style={{ fontSize: 11, color: 'var(--text-4)' }}>Aucune donnée</p>
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-      {items.map(item => {
-        const key = item.statut ?? item.mode ?? item.nom
-        const color = colorMap[key] ?? '#64748b'
-        const label = labelMap ? (labelMap[key] ?? key) : key
-        return (
-          <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 10, color: 'var(--text-3)', minWidth: 72, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-            <div style={{ flex: 1, height: 5, background: '#f0fdf4', borderRadius: 3, overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: `${Math.round(item.total / max * 100)}%`, background: color, borderRadius: 3 }} />
-            </div>
-            <span style={{ fontSize: 10, fontWeight: 700, color, minWidth: 18, textAlign: 'right' }}>{item.total}</span>
-          </div>
-        )
-      })}
+    <div style={{
+      background: '#fff', border: '1px solid #e5e7eb',
+      borderRadius: 8, padding: '8px 12px',
+      boxShadow: '0 4px 12px rgba(0,0,0,.08)', fontSize: 12,
+    }}>
+      <p style={{ fontWeight: 700, color: '#0f172a', margin: '0 0 4px' }}>{label}</p>
+      {payload.map((p, i) => (
+        <p key={i} style={{ color: p.color, margin: '2px 0', fontWeight: 600 }}>
+          {p.name} : {Number(p.value).toLocaleString('fr-FR')} {suffix}
+        </p>
+      ))}
     </div>
   )
 }
 
+function EmptyState({ msg = 'Aucune donnée' }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#9ca3af', fontSize: 12, padding: '2rem' }}>
+      {msg}
+    </div>
+  )
+}
+
+// ── Sélecteur d'année ──────────────────────────────────────────
+function YearSelect({ year, onChange }) {
+  const current = new Date().getFullYear()
+  return (
+    <select
+      value={year}
+      onChange={e => onChange(Number(e.target.value))}
+      style={{
+        border: '1px solid #bbf7d0', borderRadius: 8, padding: '5px 10px',
+        fontSize: 12, background: '#f0fdf4', color: '#166534',
+        fontWeight: 600, cursor: 'pointer', outline: 'none',
+      }}
+    >
+      {[current - 1, current].map(y => (
+        <option key={y} value={y}>{y}</option>
+      ))}
+    </select>
+  )
+}
+
+// ── Page principale ────────────────────────────────────────────
 export default function ComptableDashboard() {
-  const [stats, setStats] = useState(null)
+  const navigate = useNavigate()
+  const [stats, setStats]   = useState(null)
+  const [year, setYear]     = useState(new Date().getFullYear())
+  const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    api.get('/comptable/stats')
-      .then(r => setStats(r.data.data))
+  const load = useCallback(() => {
+    setLoading(true)
+    api.get(`/stats/comptable?year=${year}`)
+      .then(r => setStats(r.data))
       .catch(() => {})
-  }, [])
+      .finally(() => setLoading(false))
+  }, [year])
 
-  if (!stats) return (
+  useEffect(() => { load() }, [load])
+
+  // ── Auto-refresh quand une action comptable se produit ailleurs ──
+  useEffect(() => {
+    const handler = () => load()
+    window.addEventListener(COMPTABLE_REFRESH_EVENT, handler)
+    return () => window.removeEventListener(COMPTABLE_REFRESH_EVENT, handler)
+  }, [load])
+
+  // ── Refresh aussi quand l'onglet redevient actif ──
+  useEffect(() => {
+    const onFocus = () => load()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [load])
+
+  if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#9ca3af', fontSize: 13 }}>
       Chargement…
     </div>
   )
 
-  const { factures_impayees, cheques_attente, paiements_valides, montant_en_attente, recent_factures, modes_paiement, statuts_paiements } = stats
+  if (!stats) return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#ef4444', fontSize: 13 }}>
+      Erreur de chargement des statistiques.
+    </div>
+  )
+
+  const {
+    kpis,
+    mois_labels,
+    payees_data   = [],
+    impayees_data = [],
+    cheques_data  = [],
+    types_paiements = [],
+    statuts_cheques = [],
+  } = stats
+
+  const facturesChartData = mois_labels.map((m, i) => ({
+    mois: m,
+    'Payées':    payees_data[i]   ?? 0,
+    'En attente': impayees_data[i] ?? 0,
+  }))
+
+  const chequesChartData = mois_labels.map((m, i) => ({
+    mois: m,
+    'Chèques': cheques_data[i] ?? 0,
+  }))
+
+  const PIE_COLORS = ['#16a34a', '#2563eb', '#d97706', '#9333ea', '#ef4444']
+  const typesData = types_paiements.map(t => ({
+    name: t.type_paiement ?? t.mode ?? '—',
+    value: Number(t.total || 0),
+    montant: Number(t.montant || 0),
+  }))
+
+  const chequesStatutsData = statuts_cheques.map(c => ({
+    statut: c.statut,
+    total: Number(c.total || 0),
+    montant: Number(c.montant || 0),
+  }))
+
+  const totalPayees   = (payees_data || []).reduce((a, b) => a + b, 0)
+  const totalImpayees = (impayees_data || []).reduce((a, b) => a + b, 0)
+  const totalCheques  = (cheques_data || []).reduce((a, b) => a + b, 0)
 
   return (
-    <div style={{
-      height: '100%',
-      display: 'grid',
-      gridTemplateRows: 'auto auto 1fr',
-      gap: 10,
-      overflow: 'hidden',
-    }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 10, overflow: 'hidden' }}>
 
-      {/* Titre */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      {/* ── En-tête ── */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
         <div>
-          <h1 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-1)', letterSpacing: '-.03em' }}>Tableau de bord — Comptable</h1>
-          <p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>Suivi des paiements, factures et chèques</p>
+          <h1 style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', margin: 0 }}>
+            Tableau de bord — Comptable
+          </h1>
+          <p style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>
+            Suivi des factures, chèques et paiements · {year}
+          </p>
         </div>
-        <span style={{
-          fontSize: 10, fontWeight: 600, color: 'var(--green-darker)',
-          background: 'var(--green-pale)', border: '1px solid var(--border-mid)',
-          padding: '4px 10px', borderRadius: 7,
-        }}>
-          {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
-        </span>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <YearSelect year={year} onChange={setYear} />
+          <button
+            onClick={load}
+            style={{
+              padding: '5px 12px', borderRadius: 8, border: '1px solid #bbf7d0',
+              background: '#f0fdf4', color: '#166534', fontSize: 12, cursor: 'pointer',
+            }}
+          >↻</button>
+        </div>
       </div>
 
-      {/* KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
-        <Kpi label="Factures en attente" value={factures_impayees}  sub="à régler"        color="amber"
-          icon="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
-        <Kpi label="Chèques à encaisser" value={cheques_attente}    sub="en portefeuille"  color="red"
-          icon="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-        <Kpi label="Paiements validés"   value={paiements_valides}  sub="ce mois"          color="green"
-          icon="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-        <Kpi
-          label="Montant en attente"
-          value={montant_en_attente != null ? `${(montant_en_attente / 1000).toFixed(0)}k` : '—'}
-          sub="MAD"
-          color="blue"
-          icon="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+      {/* ── KPIs (cliquables) ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, flexShrink: 0 }}>
+        <KpiCard
+          label="Factures en attente"
+          value={kpis?.factures_total - kpis?.factures_payees || 0}
+          sub={`sur ${kpis?.factures_total ?? 0} au total`}
+          bg={C.amberL} color={C.amber} border="#fde68a" icon="🧾"
+          onClick={() => navigate('/comptable/factures?statut=en_attente')}
+        />
+        <KpiCard
+          label="Montant encaissé"
+          value={fmtK(kpis?.montant_encaisse ?? 0)}
+          sub="MAD — factures payées"
+          bg={C.greenL} color={C.green} border="#bbf7d0" icon="✅"
+          onClick={() => navigate('/comptable/factures?statut=payee')}
+        />
+        <KpiCard
+          label="Montant impayé"
+          value={fmtK(kpis?.montant_impaye ?? 0)}
+          sub="MAD — à recouvrer"
+          bg={C.redL} color={C.red} border="#fca5a5" icon="⚠️"
+          onClick={() => navigate('/comptable/factures?statut=en_attente')}
+        />
+        <KpiCard
+          label="Chèques en attente"
+          value={kpis?.cheques_en_attente ?? 0}
+          sub={`${fmtK(kpis?.montant_cheques ?? 0)} MAD`}
+          bg={C.blueL} color={C.blue} border="#bfdbfe" icon="📑"
+          onClick={() => navigate('/comptable/cheques?statut=en_attente')}
         />
       </div>
 
-      {/* Contenu */}
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10, overflow: 'hidden', minHeight: 0 }}>
+      {/* ── Graphiques (ligne 1) ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, flexShrink: 0 }}>
 
-        {/* Factures en attente */}
-        <Card title="Factures en attente de règlement" count={recent_factures?.length}>
-          {!recent_factures?.length
-            ? <EmptyRow msg="Aucune facture en attente 🎉" />
-            : recent_factures.map((f, i) => {
-                const echo = new Date(f.echeance).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
-                return (
-                  <div key={f.id} style={{
-                    display: 'flex', alignItems: 'center', gap: 12,
-                    padding: '10px 16px',
-                    borderBottom: i < recent_factures.length - 1 ? '1px solid var(--border-light)' : 'none',
-                  }}>
-                    <div style={{
-                      width: 32, height: 32, borderRadius: 8,
-                      background: '#fffbeb', border: '1px solid #fde68a',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      flexShrink: 0, fontSize: 13, fontWeight: 700, color: '#92400e',
-                    }}>
-                      {String(i + 1).padStart(2, '0')}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.reference}</p>
-                      <p style={{ fontSize: 10, color: 'var(--text-3)', marginTop: 2 }}>
-                        {f.fournisseur} · {Number(f.montant).toLocaleString('fr-FR')} MAD · Éch. {echo}
-                      </p>
-                    </div>
-                    <Badge statut={f.statut} />
-                  </div>
-                )
-              })
+        <SectionCard
+          title="Factures — Payées vs En attente"
+          badge={`Total payé : ${fmtK(totalPayees)} MAD`}
+          style={{ height: 240 }}
+          onClick={() => navigate('/comptable/factures')}
+        >
+          {facturesChartData.every(d => d['Payées'] === 0 && d['En attente'] === 0)
+            ? <EmptyState msg="Aucune facture sur cette année" />
+            : (
+              <div style={{ padding: '8px 8px 0', height: 200 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={facturesChartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="gradGreen" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%"  stopColor={C.green} stopOpacity={0.3} />
+                        <stop offset="95%" stopColor={C.green} stopOpacity={0.02} />
+                      </linearGradient>
+                      <linearGradient id="gradAmber" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%"  stopColor={C.amber} stopOpacity={0.3} />
+                        <stop offset="95%" stopColor={C.amber} stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0fdf4" />
+                    <XAxis dataKey="mois" tick={{ fontSize: 9, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
+                    <YAxis tickFormatter={fmtK} tick={{ fontSize: 9, fill: '#9ca3af' }} axisLine={false} tickLine={false} width={36} />
+                    <Tooltip content={<CustomTooltip suffix="MAD" />} />
+                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 10, paddingTop: 4 }} />
+                    <Area type="monotone" dataKey="Payées"     stroke={C.green} fill="url(#gradGreen)" strokeWidth={2} dot={false} />
+                    <Area type="monotone" dataKey="En attente" stroke={C.amber} fill="url(#gradAmber)" strokeWidth={2} dot={false} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )
           }
-        </Card>
+        </SectionCard>
 
-        {/* Colonne droite */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, overflow: 'hidden', minHeight: 0 }}>
+        <SectionCard
+          title="Chèques émis par mois"
+          badge={`Total : ${fmtK(totalCheques)} MAD`}
+          style={{ height: 240 }}
+          onClick={() => navigate('/comptable/cheques')}
+        >
+          {chequesChartData.every(d => d['Chèques'] === 0)
+            ? <EmptyState msg="Aucun chèque sur cette année" />
+            : (
+              <div style={{ padding: '8px 8px 0', height: 200 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chequesChartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0fdf4" vertical={false} />
+                    <XAxis dataKey="mois" tick={{ fontSize: 9, fill: '#9ca3af' }} axisLine={false} tickLine={false} />
+                    <YAxis tickFormatter={fmtK} tick={{ fontSize: 9, fill: '#9ca3af' }} axisLine={false} tickLine={false} width={36} />
+                    <Tooltip content={<CustomTooltip suffix="MAD" />} />
+                    <Bar dataKey="Chèques" fill={C.blue} radius={[4, 4, 0, 0]} maxBarSize={28} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )
+          }
+        </SectionCard>
+      </div>
 
-          {/* Chèques highlight */}
-          <div style={{
-            background: '#fffbeb', border: '1px solid #fde68a',
-            borderRadius: 12, padding: '16px', flex: '0 0 auto',
-            display: 'flex', alignItems: 'center', gap: 14,
-          }}>
+      {/* ── Graphiques (ligne 2) ── */}
+      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, minHeight: 0, overflow: 'hidden' }}>
+
+        <SectionCard title="Types de paiement" onClick={() => navigate('/comptable/paiements')}>
+          {!typesData.length
+            ? <EmptyState />
+            : (
+              <div style={{ padding: '8px', height: '100%', display: 'flex', flexDirection: 'column', gap: 8, overflow: 'auto' }}>
+                <div style={{ height: 130 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={typesData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={32}
+                        outerRadius={52}
+                        paddingAngle={3}
+                      >
+                        {typesData.map((_, i) => (
+                          <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(v, name) => [`${v} paiements`, name]}
+                        contentStyle={{ fontSize: 11, borderRadius: 8 }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                {typesData.map((t, i) => (
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, padding: '4px 0', borderBottom: '1px solid #f3f4f6' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ width: 8, height: 8, borderRadius: 99, background: PIE_COLORS[i % PIE_COLORS.length] }} />
+                      <span style={{ color: '#374151', fontWeight: 600, textTransform: 'capitalize' }}>{t.name}</span>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <span style={{ fontWeight: 700, color: '#111827' }}>{t.value}</span>
+                      <span style={{ color: '#9ca3af', fontSize: 10, marginLeft: 4 }}>— {fmtK(t.montant)} MAD</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          }
+        </SectionCard>
+
+        <SectionCard title="Statuts des chèques" onClick={() => navigate('/comptable/cheques')}>
+          {!chequesStatutsData.length
+            ? <EmptyState />
+            : (
+              <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto', height: '100%' }}>
+                {chequesStatutsData.map((c, i) => {
+                  const cfg = {
+                    en_attente: { label: 'En attente', color: C.amber, bg: C.amberL },
+                    encaisse:   { label: 'Encaissé',   color: C.green, bg: C.greenL },
+                    rejete:     { label: 'Rejeté',      color: C.red,   bg: C.redL  },
+                  }[c.statut] ?? { label: c.statut, color: C.gray, bg: C.grayL }
+
+                  const maxT = Math.max(...chequesStatutsData.map(x => x.total), 1)
+                  return (
+                    <div key={i}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, fontSize: 11 }}>
+                        <span style={{ fontWeight: 600, color: cfg.color, background: cfg.bg, padding: '2px 8px', borderRadius: 99, fontSize: 10 }}>
+                          {cfg.label}
+                        </span>
+                        <span style={{ fontWeight: 700, color: '#111827' }}>
+                          {c.total} · {fmtK(c.montant)} MAD
+                        </span>
+                      </div>
+                      <div style={{ height: 6, background: '#f3f4f6', borderRadius: 3, overflow: 'hidden' }}>
+                        <div style={{
+                          height: '100%',
+                          width: `${Math.round(c.total / maxT * 100)}%`,
+                          background: cfg.color,
+                          borderRadius: 3,
+                          transition: 'width .4s ease',
+                        }} />
+                      </div>
+                    </div>
+                  )
+                })}
+
+                <div style={{
+                  marginTop: 'auto', paddingTop: 10,
+                  borderTop: '1px solid #f3f4f6',
+                  fontSize: 11, color: '#6b7280',
+                  display: 'flex', justifyContent: 'space-between',
+                }}>
+                  <span>Total chèques</span>
+                  <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                    {chequesStatutsData.reduce((a, c) => a + c.total, 0)} ·{' '}
+                    {fmtK(chequesStatutsData.reduce((a, c) => a + c.montant, 0))} MAD
+                  </span>
+                </div>
+              </div>
+            )
+          }
+        </SectionCard>
+
+        <SectionCard title="Taux de recouvrement" onClick={() => navigate('/comptable/factures')}>
+          <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: 12, height: '100%', overflow: 'auto' }}>
+            {(() => {
+              const total   = (kpis?.montant_encaisse ?? 0) + (kpis?.montant_impaye ?? 0)
+              const taux    = total > 0 ? Math.round((kpis?.montant_encaisse ?? 0) / total * 100) : 0
+              const color   = taux >= 70 ? C.green : taux >= 40 ? C.amber : C.red
+              return (
+                <>
+                  <div style={{ textAlign: 'center' }}>
+                    <div style={{ fontSize: 44, fontWeight: 800, color, letterSpacing: '-.05em', lineHeight: 1 }}>
+                      {taux}%
+                    </div>
+                    <div style={{ fontSize: 11, color: '#6b7280', marginTop: 4 }}>taux de recouvrement</div>
+                  </div>
+                  <div style={{ height: 10, background: '#f3f4f6', borderRadius: 5, overflow: 'hidden' }}>
+                    <div style={{
+                      height: '100%', width: `${taux}%`,
+                      background: color, borderRadius: 5,
+                      transition: 'width .6s ease',
+                    }} />
+                  </div>
+                </>
+              )
+            })()}
+
+            {[
+              { label: 'Encaissé',   value: fmtMAD(kpis?.montant_encaisse ?? 0), color: C.green, bg: C.greenL },
+              { label: 'Impayé',     value: fmtMAD(kpis?.montant_impaye   ?? 0), color: C.red,   bg: C.redL   },
+              { label: 'Chèques en portefeuille', value: fmtMAD(kpis?.montant_cheques ?? 0), color: C.blue, bg: C.blueL },
+            ].map(r => (
+              <div key={r.label} style={{
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                padding: '6px 10px', borderRadius: 8,
+                background: r.bg, fontSize: 11,
+              }}>
+                <span style={{ color: r.color, fontWeight: 600 }}>{r.label}</span>
+                <span style={{ fontWeight: 700, color: r.color }}>{r.value}</span>
+              </div>
+            ))}
+
             <div style={{
-              width: 52, height: 52, borderRadius: 12,
-              background: '#fff', border: '1px solid #fde68a',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+              display: 'flex', justifyContent: 'space-between', fontSize: 11,
+              padding: '6px 0', borderTop: '1px solid #f3f4f6', color: '#6b7280',
             }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
-              </svg>
-            </div>
-            <div>
-              <p style={{ fontSize: 28, fontWeight: 800, color: '#92400e', letterSpacing: '-.05em', lineHeight: 1 }}>{cheques_attente ?? '—'}</p>
-              <p style={{ fontSize: 11, fontWeight: 600, color: '#d97706', marginTop: 3 }}>Chèques à encaisser</p>
+              <span>Factures payées / total</span>
+              <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                {kpis?.factures_payees ?? 0} / {kpis?.factures_total ?? 0}
+              </span>
             </div>
           </div>
+        </SectionCard>
 
-          {/* Modes de paiement */}
-          <div style={{
-            background: '#fff', border: '1px solid var(--border)',
-            borderRadius: 12, padding: '12px 16px', flex: 1, overflow: 'hidden',
-          }}>
-            <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-1)', marginBottom: 10 }}>Modes de paiement</p>
-            <BarList
-              items={modes_paiement ?? []}
-              colorMap={{ cheque: '#d97706', virement: '#1d4ed8', especes: '#15803d' }}
-              labelMap={{ cheque: 'Chèque', virement: 'Virement', especes: 'Espèces' }}
-            />
-          </div>
-
-          {/* Statuts paiements */}
-          <div style={{
-            background: '#fff', border: '1px solid var(--border)',
-            borderRadius: 12, padding: '12px 16px', flex: 1, overflow: 'hidden',
-          }}>
-            <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-1)', marginBottom: 10 }}>Statuts paiements</p>
-            <BarList
-              items={statuts_paiements ?? []}
-              colorMap={{ en_attente: '#d97706', approuve: '#15803d', rejete: '#b91c1c' }}
-              labelMap={{ en_attente: 'En attente', approuve: 'Approuvé', rejete: 'Rejeté' }}
-            />
-          </div>
-
-        </div>
       </div>
     </div>
   )
